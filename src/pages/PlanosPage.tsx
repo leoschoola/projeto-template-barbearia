@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './BarberPage.css';
 import TituloTextoPadrao from '../components/TituloTextoPadrao';
@@ -6,9 +6,16 @@ import PlansCard from '../components/Plans-card';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import {
+  listarPlanos,
+  criarPlano,
+  atualizarPlano,
+  deletarPlano as deletarPlanoApi,
+} from '../api/plano';
 
 interface Plano {
   id: number;
+  apiId?: number;
   icon: string;
   plano: string;
   subtitulo: string;
@@ -24,53 +31,6 @@ interface NovoPlanoForm {
   beneficiosTexto: string;
 }
 
-const planosIniciais: Plano[] = [
-  {
-    id: 1,
-    icon: 'fa-bolt',
-    plano: 'Bronze',
-    subtitulo: 'Ideal para começar',
-    valor: 'R$ 99/mês',
-    beneficios: [
-      '2 cortes por mês',
-      '10% desconto em produtos',
-      'Agendamento prioritário',
-      'Atendimento preferencial',
-    ],
-  },
-  {
-    id: 2,
-    icon: 'fa-star',
-    plano: 'Prata',
-    subtitulo: 'Mais procurado',
-    valor: 'R$ 179/mês',
-    beneficios: [
-      '4 cortes por mês',
-      '1 barba grátis',
-      '15% desconto em produtos',
-      'Agendamento prioritário',
-      'Atendimento VIP',
-      'Bebida premium inclusa',
-    ],
-  },
-  {
-    id: 3,
-    icon: 'fa-crown',
-    plano: 'Ouro',
-    subtitulo: 'Experiência premium',
-    valor: 'R$ 299/mês',
-    beneficios: [
-      'Cortes ilimitados',
-      'Barba ilimitada',
-      '25% desconto em produtos',
-      'Agendamento VIP',
-      'Atendimento exclusivo',
-      'Bebidas premium',
-      'Massagem relaxante',
-      'Kit de produtos mensais',
-    ],
-  },
-];
 
 const iconesDisponiveis = [
   { valor: 'fa-bolt',    label: 'Raio'      },
@@ -80,6 +40,8 @@ const iconesDisponiveis = [
   { valor: 'fa-trophy', label: 'Troféu'    },
 ];
 
+const iconesPorOrdem = iconesDisponiveis.map(i => i.valor);
+
 const formVazio: NovoPlanoForm = {
   icon: 'fa-bolt',
   plano: '',
@@ -88,8 +50,18 @@ const formVazio: NovoPlanoForm = {
   beneficiosTexto: '',
 };
 
+function parsearPreco(valor: string): number {
+  const clean = valor.replace(/[^0-9,.]/g, '').replace(',', '.');
+  return parseFloat(clean) || 0;
+}
+
+function formatarPreco(preco: number): string {
+  return `R$ ${preco.toFixed(2).replace('.', ',')}/mês`;
+}
+
 function PlanosPage() {
-  const [planos, setPlanos] = useState<Plano[]>(planosIniciais);
+  const [planos, setPlanos] = useState<Plano[]>([]);
+  const [carregando, setCarregando] = useState(true);
   const [modalAberto, setModalAberto] = useState<boolean>(false);
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [form, setForm] = useState<NovoPlanoForm>(formVazio);
@@ -97,6 +69,25 @@ function PlanosPage() {
   const { mostrarToast } = useToast();
   const navigate = useNavigate();
   const isAdmin = perfil === 'ADMIN';
+
+  // Carrega planos da API
+  useEffect(() => {
+    listarPlanos()
+      .then(dados => {
+        const mapeados: Plano[] = dados.map((p, index) => ({
+          id: p.id,
+          apiId: p.id,
+          icon: iconesPorOrdem[index % iconesPorOrdem.length],
+          plano: p.nome,
+          subtitulo: p.descricao || '',
+          valor: formatarPreco(p.preco),
+          beneficios: p.beneficios || [],
+        }));
+        setPlanos(mapeados);
+      })
+      .catch(() => {})
+      .finally(() => setCarregando(false));
+  }, []);
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -123,7 +114,7 @@ function PlanosPage() {
     setEditandoId(null);
   }
 
-  function handleSalvar(e: React.FormEvent<HTMLFormElement>): void {
+  async function handleSalvar(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
     const beneficios = form.beneficiosTexto
       .split('\n')
@@ -131,13 +122,28 @@ function PlanosPage() {
       .filter(b => b.length > 0);
 
     if (editandoId !== null) {
+      const plano = planos.find(p => p.id === editandoId);
       setPlanos(prev => prev.map(p => p.id === editandoId ? {
         ...p, icon: form.icon, plano: form.plano, subtitulo: form.subtitulo, valor: form.valor, beneficios,
       } : p));
+
+      if (plano?.apiId) {
+        try {
+          await atualizarPlano(plano.apiId, {
+            nome: form.plano,
+            descricao: form.subtitulo,
+            preco: parsearPreco(form.valor),
+            beneficios,
+          });
+        } catch {
+          // Atualização local já feita
+        }
+      }
       mostrarToast(`Plano "${form.plano}" atualizado com sucesso!`);
     } else {
+      const novoId = Date.now();
       const novo: Plano = {
-        id: Date.now(),
+        id: novoId,
         icon: form.icon,
         plano: form.plano,
         subtitulo: form.subtitulo,
@@ -145,15 +151,50 @@ function PlanosPage() {
         beneficios,
       };
       setPlanos(prev => [...prev, novo]);
+
+      try {
+        const resp = await criarPlano({
+          nome: form.plano,
+          descricao: form.subtitulo,
+          preco: parsearPreco(form.valor),
+          beneficios,
+          validade: 30,
+        });
+        setPlanos(prev =>
+          prev.map(p => p.id === novoId ? { ...p, apiId: resp.id } : p)
+        );
+      } catch {
+        // Mantém local
+      }
       mostrarToast(`Plano "${form.plano}" adicionado com sucesso!`);
     }
 
     fecharModal();
   }
 
-  function deletarPlano(id: number, nome: string): void {
+  async function deletarPlano(id: number, nome: string): Promise<void> {
+    const plano = planos.find(p => p.id === id);
     setPlanos(prev => prev.filter(p => p.id !== id));
     mostrarToast(`Plano "${nome}" removido.`, 'removido');
+
+    if (plano?.apiId) {
+      try {
+        await deletarPlanoApi(plano.apiId);
+      } catch {
+        // Remoção local já feita
+      }
+    }
+  }
+
+  if (carregando) {
+    return (
+      <main className="principal__planos">
+        <div className="pagina-carregando">
+          <i className="fa-solid fa-scissors fa-spin"></i>
+          <p>Carregando planos...</p>
+        </div>
+      </main>
+    );
   }
 
   return (

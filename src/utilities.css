@@ -296,6 +296,41 @@
   border-color: #c0392b !important;
 }
 
+/* ==== LOADING / EMPTY STATE ==== */
+
+.pagina-carregando {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 40vh;
+  gap: 1rem;
+  color: var(--cor-cinza);
+  opacity: 0.55;
+}
+
+.pagina-carregando i {
+  font-size: 2rem;
+}
+
+.pagina-vazia {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 30vh;
+  gap: 0.5rem;
+  color: var(--cor-cinza);
+  opacity: 0.45;
+  text-align: center;
+  padding: 2rem;
+}
+
+.pagina-vazia i {
+  font-size: 2.5rem;
+  margin-bottom: 0.5rem;
+}
+
 /* ==== ASPECT RATIO FALLBACK (para browsers antigos) ==== */
 
 @supports not (aspect-ratio: 1) {

@@ -149,6 +149,10 @@
   box-sizing: border-box;
 }
 
+.login-countdown {
+  font-weight: 700;
+}
+
 @media (min-width: 768px) {
   .login-page {
     padding: 6rem 2rem 4rem;

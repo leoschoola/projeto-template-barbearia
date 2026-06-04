@@ -38,11 +38,7 @@ const Main = () => {
             <p className="principal__texto__secundario">Seg à Sáb: 9h-20h</p>
           </div>
           <div className="principal__info">
-            <img
-              src={`${process.env.PUBLIC_URL}/imagens/icon-estrela.png`}
-              alt="Ícone de estrela"
-              className="principal__icone"
-            />
+            <i className="fa-solid fa-star principal__icone principal__icone--fa"></i>
             <p className="principal__texto">5 Estrelas</p>
             <p className="principal__texto__secundario">+1000 avaliações</p>
           </div>

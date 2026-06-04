@@ -9,6 +9,13 @@ const API_BASE_URL =
 
 export { API_BASE_URL };
 
+/** Callback registrado pelo AuthContext para auto-logout em 401. */
+let logoutCallback: (() => void) | null = null;
+
+export function registrarLogout(fn: () => void): void {
+  logoutCallback = fn;
+}
+
 export interface ApiCallOptions extends RequestInit {
   token?: string;
 }
@@ -38,13 +45,19 @@ export async function apiCall(
     headers,
   });
 
+  // Auto-logout se token rejeitado pelo backend (ignora a rota de login)
+  if (response.status === 401 && headers['Authorization'] && logoutCallback) {
+    logoutCallback();
+  }
+
   return response;
 }
 
 /**
  * Tipagem para resposta de login
+ * Backend retorna 'role' (UsuarioEnum: ADMIN | USER | BARBEIRO)
  */
 export interface LoginResponse {
   token: string;
-  tipo: 'ADMIN' | 'USER' | 'BARBEIRO';
+  role: 'ADMIN' | 'USER' | 'BARBEIRO';
 }

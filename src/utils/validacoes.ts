@@ -25,6 +25,19 @@ export function validarEmail(email: string): boolean {
 }
 
 /**
+ * Valida força da senha:
+ * - Mínimo 8 caracteres
+ * - Pelo menos 1 letra
+ * - Pelo menos 1 número
+ */
+export function validarSenha(senha: string): string | null {
+  if (senha.length < 8) return 'A senha deve ter no mínimo 8 caracteres.';
+  if (!/[a-zA-Z]/.test(senha)) return 'A senha deve conter pelo menos uma letra.';
+  if (!/[0-9]/.test(senha)) return 'A senha deve conter pelo menos um número.';
+  return null;
+}
+
+/**
  * Aplica máscara de preço: apenas dígitos e vírgula (ex: 52,90)
  * Limita a 2 casas decimais após a vírgula
  */

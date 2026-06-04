@@ -2,32 +2,21 @@ import { useState, useEffect } from 'react';
 import './BarberPage.css';
 import './AgendarPage.css';
 import TituloTextoPadrao from '../components/TituloTextoPadrao';
-import Form, { AgendamentoData, Servico } from '../components/Form';
+import Form, { AgendamentoData, Servico, BarbeiroOpcao, UnidadeOpcao } from '../components/Form';
 import Cards from '../components/Cards';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { listarServicos } from '../api/servico';
+import { listarBarbeiros } from '../api/barbeiro';
+import { listarUnidades } from '../api/unidade';
+import { listarAgendamentos, criarAgendamento, cancelarAgendamentoApi } from '../api/agendamento';
 
 interface Agendamento extends AgendamentoData {
   id: number;
   status: 'confirmado' | 'cancelado';
+  apiId?: number; // ID do backend para cancelamento via API
 }
 
-const servicoNome: Record<string, string> = {
-  corte: 'Corte Masculino',
-  barba: 'Barba Clássica',
-  combo: 'Combo Completo',
-};
-
-const barbeiroNome: Record<string, string> = {
-  joao: 'João',
-  pedro: 'Pedro',
-};
-
-const unidadeNome: Record<string, string> = {
-  centro: 'Unidade Centro',
-  paulista: 'Unidade Paulista',
-};
 
 const formInicial: AgendamentoData = {
   nome: '',
@@ -55,7 +44,7 @@ function formatarHorario(horario: string): string {
 }
 
 function AgendarPage() {
-  const { isLogado, nome, email } = useAuth();
+  const { isLogado, nome, email, userId } = useAuth();
   const [aba, setAba] = useState<'agendar' | 'agendamentos'>('agendar');
   const [formData, setFormData] = useState<AgendamentoData>(formInicial);
   const [agendamentos, setAgendamentos] = useState<Agendamento[]>(() => {
@@ -63,10 +52,13 @@ function AgendarPage() {
     return saved ? JSON.parse(saved) : [];
   });
   const [servicos, setServicos] = useState<Servico[]>([]);
-  const [carregandoServicos, setCarregandoServicos] = useState(false);
+  const [barbeiros, setBarbeiros] = useState<BarbeiroOpcao[]>([]);
+  const [unidades, setUnidades] = useState<UnidadeOpcao[]>([]);
+  const [horariosOcupados, setHorariosOcupados] = useState<string[]>([]);
+  const [carregando, setCarregando] = useState(false);
   const { mostrarToast } = useToast();
 
-  // Pré-preenche nome e e-mail quando o usuário está logado
+  // Pré-preenche nome e e-mail quando logado
   useEffect(() => {
     if (isLogado) {
       setFormData(prev => ({
@@ -77,36 +69,96 @@ function AgendarPage() {
     }
   }, [isLogado, nome, email]);
 
-  // Carregar serviços da API
+  // Carrega dados para o formulário da API
   useEffect(() => {
-    async function buscarServicos() {
-      setCarregandoServicos(true);
-      try {
-        const dados = await listarServicos();
-        setServicos(dados);
-      } catch (erro) {
-        console.error('Erro ao carregar serviços:', erro);
-        // Fallback: manter serviços hardcoded
-        mostrarToast('Não foi possível carregar serviços da API', 'erro');
-      } finally {
-        setCarregandoServicos(false);
+    setCarregando(true);
+
+    Promise.allSettled([
+      listarServicos(),
+      listarBarbeiros(),
+      listarUnidades(),
+    ]).then(([servicosResult, barbeirosResult, unidadesResult]) => {
+      if (servicosResult.status === 'fulfilled') {
+        setServicos(servicosResult.value.map(s => ({
+          id: s.id,
+          nome: s.descricao,
+          preco: s.valor,
+          duracao: s.tempo,
+        })));
       }
+      if (barbeirosResult.status === 'fulfilled') {
+        setBarbeiros(barbeirosResult.value.map(b => ({ id: b.id, nome: b.nome })));
+      }
+      if (unidadesResult.status === 'fulfilled') {
+        setUnidades(unidadesResult.value.map(u => ({ id: u.id, nome: u.nome })));
+      }
+    }).finally(() => setCarregando(false));
+  }, []);
+
+  // Verifica horários já ocupados quando barbeiro ou data mudam
+  useEffect(() => {
+    const barbeiroId = Number(formData.barbeiro);
+    if (!barbeiroId || !formData.data) {
+      setHorariosOcupados([]);
+      return;
     }
-    buscarServicos();
-  }, [mostrarToast]);
+    listarAgendamentos().then(todos => {
+      const ocupados = todos
+        .filter(a =>
+          a.barbeiroId === barbeiroId &&
+          a.status !== 'CANCELADO' &&
+          a.dataHora.startsWith(formData.data)
+        )
+        .map(a => a.dataHora.substring(11, 16)); // "2025-06-04T09:00:00" → "09:00"
+      setHorariosOcupados(ocupados);
+    }).catch(() => setHorariosOcupados([]));
+  }, [formData.barbeiro, formData.data]);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>): void {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
   }
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>): void {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
+
     const novo: Agendamento = {
       ...formData,
       id: Date.now(),
       status: 'confirmado',
     };
+
+    // Tenta enviar para o backend se o usuário está logado
+    if (isLogado && userId) {
+      const barbeiroId = Number(formData.barbeiro);
+      const servicoId = Number(formData.servico);
+      const unidadeId = Number(formData.unidade) || undefined;
+
+      if (barbeiroId > 0 && servicoId > 0) {
+        try {
+          const horarioFormatado = formData.horario.includes(':')
+            ? formData.horario
+            : formData.horario.length === 4
+            ? `${formData.horario.slice(0, 2)}:${formData.horario.slice(2)}`
+            : formData.horario;
+
+          const dataHora = `${formData.data}T${horarioFormatado}:00`;
+          const resp = await criarAgendamento({
+            clienteId: userId,
+            barbeiroId,
+            servicoId,
+            unidadeId,
+            dataHora,
+            observacoes: formData.observacoes || undefined,
+          });
+          novo.apiId = resp.id;
+        } catch (err) {
+          console.error('Erro ao salvar agendamento na API:', err);
+          // Continua com salvamento local
+        }
+      }
+    }
+
     const atualizados = [...agendamentos, novo];
     setAgendamentos(atualizados);
     localStorage.setItem('fahcortes_agendamentos', JSON.stringify(atualizados));
@@ -119,13 +171,38 @@ function AgendarPage() {
     setAba('agendamentos');
   }
 
-  function cancelarAgendamento(id: number): void {
+  async function cancelarAgendamento(id: number): Promise<void> {
+    const agendamento = agendamentos.find(a => a.id === id);
+
+    if (agendamento?.apiId) {
+      try {
+        await cancelarAgendamentoApi(agendamento.apiId);
+      } catch (err) {
+        console.error('Erro ao cancelar agendamento na API:', err);
+      }
+    }
+
     const atualizados = agendamentos.map(a =>
       a.id === id ? { ...a, status: 'cancelado' as const } : a
     );
     setAgendamentos(atualizados);
     localStorage.setItem('fahcortes_agendamentos', JSON.stringify(atualizados));
     mostrarToast('Agendamento cancelado.', 'removido');
+  }
+
+  function resolverServico(valor: string): string {
+    const s = servicos.find(sv => String(sv.id) === valor);
+    return s?.nome || 'Serviço';
+  }
+
+  function resolverBarbeiro(valor: string): string {
+    const b = barbeiros.find(br => String(br.id) === valor);
+    return b?.nome || 'Barbeiro';
+  }
+
+  function resolverUnidade(valor: string): string {
+    const u = unidades.find(un => String(un.id) === valor);
+    return u?.nome || 'Unidade';
   }
 
   const confirmados = agendamentos.filter(a => a.status === 'confirmado').length;
@@ -157,7 +234,16 @@ function AgendarPage() {
 
       {aba === 'agendar' && (
         <>
-          <Form formData={formData} onChange={handleChange} onSubmit={handleSubmit} servicos={servicos} carregando={carregandoServicos} />
+          <Form
+            formData={formData}
+            onChange={handleChange}
+            onSubmit={handleSubmit}
+            servicos={servicos}
+            barbeiros={barbeiros}
+            unidades={unidades}
+            horariosOcupados={horariosOcupados}
+            carregando={carregando}
+          />
           <div className="agendar__cards-info">
             <Cards icon="fa-solid fa-calendar-check card-icone" tituloCard="Confirmação Imediata" descricaoCard="Receba confirmação por e-mail e SMS instantaneamente" />
             <Cards icon="fa-solid fa-clock-rotate-left card-icone" tituloCard="Flexibilidade" descricaoCard="Remarque ou cancele com até 2h de antecedência" />
@@ -182,7 +268,7 @@ function AgendarPage() {
               >
                 <div className="agendamento__header">
                   <span className="agendamento__servico">
-                    {servicoNome[a.servico] || a.servico || 'Serviço'}
+                    {resolverServico(a.servico)}
                   </span>
                   <span className={`agendamento__status agendamento__status--${a.status}`}>
                     {a.status === 'confirmado' ? 'Confirmado' : 'Cancelado'}
@@ -191,12 +277,12 @@ function AgendarPage() {
 
                 <div className="agendamento__info">
                   {a.barbeiro && (
-                    <span><i className="fa-solid fa-scissors"></i> {barbeiroNome[a.barbeiro] || a.barbeiro}</span>
+                    <span><i className="fa-solid fa-scissors"></i> {resolverBarbeiro(a.barbeiro)}</span>
                   )}
                   <span><i className="fa-solid fa-calendar-days"></i> {formatarData(a.data)}</span>
                   <span><i className="fa-solid fa-clock"></i> {formatarHorario(a.horario)}</span>
                   {a.unidade && (
-                    <span><i className="fa-solid fa-location-dot"></i> {unidadeNome[a.unidade] || a.unidade}</span>
+                    <span><i className="fa-solid fa-location-dot"></i> {resolverUnidade(a.unidade)}</span>
                   )}
                   {a.nome && (
                     <span><i className="fa-solid fa-user"></i> {a.nome}</span>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import './App.css';
 import './utilities.css';
 
@@ -18,7 +18,27 @@ import UnidadesPage from './pages/UnidadesPage';
 import ProductsPage from './pages/ProductsPage';
 import LoginPage from './pages/LoginPage';
 import CadastroPage from './pages/CadastroPage';
+import AgendamentosPage from './pages/AgendamentosPage';
 import NotFoundPage from './pages/NotFoundPage';
+
+/** Redireciona para /login se não estiver autenticado. */
+function RotaPrivada({ children }: { children: React.ReactNode }) {
+  const { isLogado } = useAuth();
+  const location = useLocation();
+  if (!isLogado) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  return <>{children}</>;
+}
+
+/** Redireciona para / se não for ADMIN ou BARBEIRO. */
+function RotaAdminOuBarbeiro({ children }: { children: React.ReactNode }) {
+  const { isLogado, perfil } = useAuth();
+  if (!isLogado || (perfil !== 'ADMIN' && perfil !== 'BARBEIRO')) {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+}
 
 interface LinkMenuItem {
   texto: string;
@@ -26,7 +46,7 @@ interface LinkMenuItem {
   destaque?: boolean;
 }
 
-const linksMenu: LinkMenuItem[] = [
+const linksBase: LinkMenuItem[] = [
   { texto: 'Início', link: '/' },
   { texto: 'Barbeiros', link: '/barbeiros' },
   { texto: 'Planos Fidelidade', link: '/planos' },
@@ -37,8 +57,12 @@ const linksMenu: LinkMenuItem[] = [
 
 function AppContent() {
   const [menuAberto, setMenuAberto] = useState<boolean>(false);
-  const { isLogado, logout, simularAdmin } = useAuth();
+  const { isLogado, logout, nome, perfil } = useAuth();
   const navigate = useNavigate();
+
+  const linksMenu: LinkMenuItem[] = perfil === 'ADMIN' || perfil === 'BARBEIRO'
+    ? [...linksBase.slice(0, 5), { texto: 'Agenda', link: '/agendamentos' }, linksBase[5]]
+    : linksBase;
 
   function toggleMenu(): void {
     setMenuAberto(!menuAberto);
@@ -58,6 +82,11 @@ function AppContent() {
         <Menu aberto={menuAberto} toggle={toggleMenu} />
 
         <ul className={`cabecalho__navegacao ${menuAberto ? 'ativo' : ''}`}>
+          {isLogado && (
+            <li className="cabecalho__item cabecalho__saudacao">
+              Olá, {nome || 'usuário'}
+            </li>
+          )}
           {linksMenu.map((item, index) => (
             <CabecalhoNavegacao key={index} link={item.link} destaque={item.destaque}>
               {item.texto}
@@ -83,22 +112,21 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/barbeiros" element={<BarberPage />} />
-        <Route path="/agendar" element={<AgendarPage />} />
         <Route path="/planos" element={<PlanosPage />} />
         <Route path="/unidades" element={<UnidadesPage />} />
         <Route path="/produtos" element={<ProductsPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/cadastro" element={<CadastroPage />} />
+        <Route path="/agendar" element={
+          <RotaPrivada><AgendarPage /></RotaPrivada>
+        } />
+        <Route path="/agendamentos" element={
+          <RotaAdminOuBarbeiro><AgendamentosPage /></RotaAdminOuBarbeiro>
+        } />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
 
       <Footer />
-
-      {process.env.NODE_ENV === 'development' && (
-        <button className="dev__btn-admin" onClick={simularAdmin} title="Simula login como ADMIN — só aparece em desenvolvimento">
-          DEV: Simular Admin
-        </button>
-      )}
     </div>
   );
 }

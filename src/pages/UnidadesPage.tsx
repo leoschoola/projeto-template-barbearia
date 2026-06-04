@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import './BarberPage.css';
 import TituloTextoPadrao from '../components/TituloTextoPadrao';
 import Local from '../components/Local';
@@ -7,9 +7,16 @@ import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { mascaraTelefone, validarTelefone } from '../utils/validacoes';
+import {
+  listarUnidades,
+  criarUnidade,
+  atualizarUnidade,
+  deletarUnidade as deletarUnidadeApi,
+} from '../api/unidade';
 
 interface Unidade {
   id: number;
+  apiId?: number;
   nomeUnidade: string;
   distacia: string;
   endereco: string;
@@ -25,24 +32,6 @@ interface NovaUnidadeForm {
   horario: string;
 }
 
-const unidadesIniciais: Unidade[] = [
-  {
-    id: 1,
-    nomeUnidade: 'Unidade Centro',
-    distacia: '2.5 km',
-    endereco: 'Rua das Flores, 123 - Centro, São Paulo, SP',
-    telefone: '(11) 3456-7890',
-    horario: 'Seg-Sáb: 9h-20h',
-  },
-  {
-    id: 2,
-    nomeUnidade: 'Unidade Jardins',
-    distacia: '4.1 km',
-    endereco: 'Av. Paulista, 1000 - Jardins, São Paulo, SP',
-    telefone: '(11) 3456-7891',
-    horario: 'Seg-Sáb: 9h-20h',
-  },
-];
 
 const formVazio: NovaUnidadeForm = {
   nomeUnidade: '',
@@ -57,7 +46,8 @@ function gerarUrlMapa(endereco: string): string {
 }
 
 function UnidadesPage() {
-  const [unidades, setUnidades] = useState<Unidade[]>(unidadesIniciais);
+  const [unidades, setUnidades] = useState<Unidade[]>([]);
+  const [carregando, setCarregando] = useState(true);
   const [modalAberto, setModalAberto] = useState<boolean>(false);
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [form, setForm] = useState<NovaUnidadeForm>(formVazio);
@@ -65,6 +55,25 @@ function UnidadesPage() {
   const { perfil } = useAuth();
   const { mostrarToast } = useToast();
   const isAdmin = perfil === 'ADMIN';
+
+  // Carrega unidades da API
+  useEffect(() => {
+    listarUnidades()
+      .then(dados => {
+        const mapeadas: Unidade[] = dados.map(u => ({
+          id: u.id,
+          apiId: u.id,
+          nomeUnidade: u.nome,
+          distacia: '',
+          endereco: u.endereco || '',
+          telefone: u.telefone || '',
+          horario: u.horarioAbertura || '',
+        }));
+        setUnidades(mapeadas);
+      })
+      .catch(() => {})
+      .finally(() => setCarregando(false));
+  }, []);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>): void {
     const { name, value } = e.target;
@@ -97,7 +106,7 @@ function UnidadesPage() {
     setEditandoId(null);
   }
 
-  function handleSalvar(e: React.FormEvent<HTMLFormElement>): void {
+  async function handleSalvar(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
 
     if (!validarTelefone(form.telefone)) {
@@ -108,22 +117,71 @@ function UnidadesPage() {
     const distaciaFormatada = form.distacia ? `${form.distacia} km` : '';
 
     if (editandoId !== null) {
+      const unidade = unidades.find(u => u.id === editandoId);
       setUnidades(prev => prev.map(u => u.id === editandoId
         ? { ...u, ...form, distacia: distaciaFormatada }
         : u
       ));
+
+      if (unidade?.apiId) {
+        try {
+          await atualizarUnidade(unidade.apiId, {
+            nome: form.nomeUnidade,
+            endereco: form.endereco,
+            telefone: form.telefone,
+            horarioAbertura: form.horario,
+          });
+        } catch {
+          // Atualização local já feita
+        }
+      }
       mostrarToast(`Unidade "${form.nomeUnidade}" atualizada com sucesso!`);
     } else {
-      setUnidades(prev => [...prev, { id: Date.now(), ...form, distacia: distaciaFormatada }]);
+      const novoId = Date.now();
+      setUnidades(prev => [...prev, { id: novoId, ...form, distacia: distaciaFormatada }]);
+
+      try {
+        const resp = await criarUnidade({
+          nome: form.nomeUnidade,
+          endereco: form.endereco,
+          telefone: form.telefone,
+          horarioAbertura: form.horario,
+        });
+        setUnidades(prev =>
+          prev.map(u => u.id === novoId ? { ...u, apiId: resp.id } : u)
+        );
+      } catch {
+        // Mantém local
+      }
       mostrarToast(`Unidade "${form.nomeUnidade}" adicionada com sucesso!`);
     }
 
     fecharModal();
   }
 
-  function deletarUnidade(id: number, nome: string): void {
+  async function deletarUnidade(id: number, nome: string): Promise<void> {
+    const unidade = unidades.find(u => u.id === id);
     setUnidades(prev => prev.filter(u => u.id !== id));
     mostrarToast(`Unidade "${nome}" removida.`, 'removido');
+
+    if (unidade?.apiId) {
+      try {
+        await deletarUnidadeApi(unidade.apiId);
+      } catch {
+        // Remoção local já feita
+      }
+    }
+  }
+
+  if (carregando) {
+    return (
+      <main className="principal__planos">
+        <div className="pagina-carregando">
+          <i className="fa-solid fa-scissors fa-spin"></i>
+          <p>Carregando unidades...</p>
+        </div>
+      </main>
+    );
   }
 
   return (

@@ -1,14 +1,21 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Products from '../components/Products';
 import TituloTextoPadrao from '../components/TituloTextoPadrao';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { mascaraPreco } from '../utils/validacoes';
+import {
+  listarProdutos,
+  criarProduto,
+  atualizarProduto,
+  deletarProduto as deletarProdutoApi,
+} from '../api/produto';
 import './BarberPage.css';
 
 interface Produto {
   id: number;
+  apiId?: number;
   img: string;
   nomeProduto: string;
   valor: string;
@@ -20,12 +27,6 @@ interface NovoProdutoForm {
   imagemUrl: string;
 }
 
-const produtosIniciais: Produto[] = [
-  { id: 1, img: 'produtos', nomeProduto: 'Pomada Modeladora Premium', valor: '45,00' },
-  { id: 2, img: 'produtos', nomeProduto: 'Óleo para Barba',           valor: '38,00' },
-  { id: 3, img: 'produtos', nomeProduto: 'Kit Iniciante',              valor: '89,00' },
-  { id: 4, img: 'produtos', nomeProduto: 'Kit Tesouras',               valor: '85,00' },
-];
 
 const formVazio: NovoProdutoForm = {
   nomeProduto: '',
@@ -33,8 +34,18 @@ const formVazio: NovoProdutoForm = {
   imagemUrl: '',
 };
 
+function parsearPreco(valor: string): number {
+  const clean = valor.replace(/[^0-9,.]/g, '').replace(',', '.');
+  return parseFloat(clean) || 0;
+}
+
+function formatarPreco(preco: number): string {
+  return preco.toFixed(2).replace('.', ',');
+}
+
 function ProductsPage() {
-  const [produtos, setProdutos] = useState<Produto[]>(produtosIniciais);
+  const [produtos, setProdutos] = useState<Produto[]>([]);
+  const [carregando, setCarregando] = useState(true);
   const [modalAberto, setModalAberto] = useState<boolean>(false);
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [form, setForm] = useState<NovoProdutoForm>(formVazio);
@@ -42,6 +53,23 @@ function ProductsPage() {
   const { perfil } = useAuth();
   const { mostrarToast } = useToast();
   const isAdmin = perfil === 'ADMIN';
+
+  // Carrega produtos da API
+  useEffect(() => {
+    listarProdutos()
+      .then(dados => {
+        const mapeados: Produto[] = dados.map(p => ({
+          id: p.id,
+          apiId: p.id,
+          img: p.imagem || 'produtos',
+          nomeProduto: p.nome,
+          valor: formatarPreco(p.preco),
+        }));
+        setProdutos(mapeados);
+      })
+      .catch(() => {})
+      .finally(() => setCarregando(false));
+  }, []);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>): void {
     const { name, value } = e.target;
@@ -80,7 +108,7 @@ function ProductsPage() {
     setEditandoId(null);
   }
 
-  function handleSalvar(e: React.FormEvent<HTMLFormElement>): void {
+  async function handleSalvar(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
 
     if (!form.valor || !/^\d+(?:,\d{1,2})?$/.test(form.valor)) {
@@ -89,30 +117,77 @@ function ProductsPage() {
     }
 
     if (editandoId !== null) {
+      const produto = produtos.find(p => p.id === editandoId);
       setProdutos(prev => prev.map(p => p.id === editandoId ? {
         ...p,
         nomeProduto: form.nomeProduto,
         valor: form.valor,
         img: form.imagemUrl || p.img,
       } : p));
+
+      if (produto?.apiId) {
+        try {
+          await atualizarProduto(produto.apiId, {
+            nome: form.nomeProduto,
+            preco: parsearPreco(form.valor),
+            imagem: form.imagemUrl || produto.img,
+          });
+        } catch {
+          // Atualização local já feita
+        }
+      }
       mostrarToast(`Produto "${form.nomeProduto}" atualizado com sucesso!`);
     } else {
+      const novoId = Date.now();
       const novo: Produto = {
-        id: Date.now(),
+        id: novoId,
         img: form.imagemUrl || 'produtos',
         nomeProduto: form.nomeProduto,
         valor: form.valor,
       };
       setProdutos(prev => [...prev, novo]);
+
+      try {
+        const resp = await criarProduto({
+          nome: form.nomeProduto,
+          preco: parsearPreco(form.valor),
+          imagem: form.imagemUrl || '',
+        });
+        setProdutos(prev =>
+          prev.map(p => p.id === novoId ? { ...p, apiId: resp.id } : p)
+        );
+      } catch {
+        // Mantém local
+      }
       mostrarToast(`Produto "${form.nomeProduto}" adicionado com sucesso!`);
     }
 
     fecharModal();
   }
 
-  function deletarProduto(id: number, nome: string): void {
+  async function deletarProduto(id: number, nome: string): Promise<void> {
+    const produto = produtos.find(p => p.id === id);
     setProdutos(prev => prev.filter(p => p.id !== id));
     mostrarToast(`Produto "${nome}" removido.`, 'removido');
+
+    if (produto?.apiId) {
+      try {
+        await deletarProdutoApi(produto.apiId);
+      } catch {
+        // Remoção local já feita
+      }
+    }
+  }
+
+  if (carregando) {
+    return (
+      <main className="principal__planos">
+        <div className="pagina-carregando">
+          <i className="fa-solid fa-scissors fa-spin"></i>
+          <p>Carregando produtos...</p>
+        </div>
+      </main>
+    );
   }
 
   return (

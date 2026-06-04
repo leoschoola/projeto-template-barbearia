@@ -1,8 +1,11 @@
-import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { validarEmail } from '../utils/validacoes';
 import './LoginPage.css';
+
+const MAX_TENTATIVAS = 5;
+const BLOQUEIO_SEGUNDOS = 30;
 
 interface LoginForm {
   email: string;
@@ -14,8 +17,38 @@ function LoginPage() {
   const [erro, setErro] = useState<string>('');
   const [errosCampos, setErrosCampos] = useState<{ email?: string }>({});
   const [carregando, setCarregando] = useState<boolean>(false);
+  const [tentativas, setTentativas] = useState<number>(0);
+  const [bloqueadoAte, setBloqueadoAte] = useState<number | null>(null);
+  const [countdown, setCountdown] = useState<number>(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: Location })?.from?.pathname || '/';
+
+  // Countdown de desbloqueio
+  useEffect(() => {
+    if (!bloqueadoAte) return;
+
+    timerRef.current = setInterval(() => {
+      const restante = Math.ceil((bloqueadoAte - Date.now()) / 1000);
+      if (restante <= 0) {
+        setCountdown(0);
+        setBloqueadoAte(null);
+        setTentativas(0);
+        setErro('');
+        if (timerRef.current) clearInterval(timerRef.current);
+      } else {
+        setCountdown(restante);
+      }
+    }, 1000);
+
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [bloqueadoAte]);
+
+  const estaBloqueado = bloqueadoAte !== null && Date.now() < bloqueadoAte;
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>): void {
     const { name, value } = e.target;
@@ -27,6 +60,7 @@ function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
+    if (estaBloqueado) return;
     setErro('');
 
     if (!validarEmail(form.email)) {
@@ -38,9 +72,20 @@ function LoginPage() {
 
     try {
       await login(form.email, form.senha);
-      navigate('/');
+      navigate(from, { replace: true });
     } catch {
-      setErro('Email ou senha inválidos. Tente novamente.');
+      const novasTentativas = tentativas + 1;
+      setTentativas(novasTentativas);
+
+      if (novasTentativas >= MAX_TENTATIVAS) {
+        const ate = Date.now() + BLOQUEIO_SEGUNDOS * 1000;
+        setBloqueadoAte(ate);
+        setCountdown(BLOQUEIO_SEGUNDOS);
+        setErro(`Muitas tentativas. Aguarde ${BLOQUEIO_SEGUNDOS} segundos.`);
+      } else {
+        const restam = MAX_TENTATIVAS - novasTentativas;
+        setErro(`Email ou senha inválidos. ${restam} tentativa${restam > 1 ? 's' : ''} restante${restam > 1 ? 's' : ''}.`);
+      }
     } finally {
       setCarregando(false);
     }
@@ -66,7 +111,9 @@ function LoginPage() {
               value={form.email}
               onChange={handleChange}
               placeholder="seu@email.com"
+              maxLength={150}
               required
+              disabled={estaBloqueado}
               className={errosCampos.email ? 'input--invalido' : ''}
             />
             {errosCampos.email && (
@@ -83,14 +130,27 @@ function LoginPage() {
               value={form.senha}
               onChange={handleChange}
               placeholder="••••••••"
+              maxLength={128}
               required
+              disabled={estaBloqueado}
             />
           </div>
 
-          {erro && <p className="login-erro">{erro}</p>}
+          {erro && (
+            <p className="login-erro">
+              {erro}
+              {estaBloqueado && countdown > 0 && (
+                <span className="login-countdown"> ({countdown}s)</span>
+              )}
+            </p>
+          )}
 
-          <button type="submit" className="login-botao" disabled={carregando}>
-            {carregando ? 'Entrando...' : 'Entrar'}
+          <button
+            type="submit"
+            className="login-botao"
+            disabled={carregando || estaBloqueado}
+          >
+            {carregando ? 'Entrando...' : estaBloqueado ? `Aguarde ${countdown}s` : 'Entrar'}
           </button>
         </form>
 

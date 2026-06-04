@@ -97,6 +97,14 @@
   filter: invert(100%);
 }
 
+.principal__icone--fa {
+  width: auto;
+  height: auto;
+  filter: none;
+  font-size: 1.5rem;
+  color: var(--cor-branco);
+}
+
 .principal__texto {
   font-weight: 600;
   margin: 0;

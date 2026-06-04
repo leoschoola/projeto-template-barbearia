@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { apiCall } from '../api/config';
-import { validarEmail } from '../utils/validacoes';
+import { validarEmail, validarSenha } from '../utils/validacoes';
+import { useAuth } from '../context/AuthContext';
 import './LoginPage.css';
 import './CadastroPage.css';
 
@@ -13,6 +14,9 @@ interface CadastroForm {
 }
 
 function CadastroPage() {
+  const { perfil } = useAuth();
+  const isAdmin = perfil === 'ADMIN';
+
   const [form, setForm] = useState<CadastroForm>({
     nome: '',
     email: '',
@@ -42,8 +46,9 @@ function CadastroPage() {
     if (!validarEmail(form.email)) {
       novosErros.email = 'Informe um e-mail válido.';
     }
-    if (form.senha.length < 6) {
-      novosErros.senha = 'A senha deve ter no mínimo 6 caracteres.';
+    const erroSenha = validarSenha(form.senha);
+    if (erroSenha) {
+      novosErros.senha = erroSenha;
     }
     if (Object.keys(novosErros).length > 0) {
       setErrosCampos(novosErros);
@@ -91,6 +96,7 @@ function CadastroPage() {
               value={form.nome}
               onChange={handleChange}
               placeholder="Seu nome completo"
+              maxLength={100}
               required
             />
           </div>
@@ -104,6 +110,7 @@ function CadastroPage() {
               value={form.email}
               onChange={handleChange}
               placeholder="seu@email.com"
+              maxLength={150}
               required
               className={errosCampos.email ? 'input--invalido' : ''}
             />
@@ -120,7 +127,8 @@ function CadastroPage() {
               name="senha"
               value={form.senha}
               onChange={handleChange}
-              placeholder="••••••••"
+              placeholder="Mín. 8 caracteres, com letra e número"
+              maxLength={128}
               required
               className={errosCampos.senha ? 'input--invalido' : ''}
             />
@@ -129,20 +137,22 @@ function CadastroPage() {
             )}
           </div>
 
-          <div className="login-campo">
-            <label htmlFor="tipo">Perfil</label>
-            <select
-              id="tipo"
-              name="tipo"
-              value={form.tipo}
-              onChange={handleChange}
-              className="cadastro-select"
-            >
-              <option value="USER">Cliente</option>
-              <option value="BARBEIRO">Barbeiro</option>
-              <option value="ADMIN">Administrador</option>
-            </select>
-          </div>
+          {isAdmin && (
+            <div className="login-campo">
+              <label htmlFor="tipo">Perfil</label>
+              <select
+                id="tipo"
+                name="tipo"
+                value={form.tipo}
+                onChange={handleChange}
+                className="cadastro-select"
+              >
+                <option value="USER">Cliente</option>
+                <option value="BARBEIRO">Barbeiro</option>
+                <option value="ADMIN">Administrador</option>
+              </select>
+            </div>
+          )}
 
           {erro && <p className="login-erro">{erro}</p>}
           {sucesso && <p className="login-sucesso">{sucesso}</p>}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './BarberPage.css';
 import TituloTextoPadrao from '../components/TituloTextoPadrao';
@@ -6,9 +6,16 @@ import BarberCard from '../components/Barber-card';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import {
+  listarBarbeiros,
+  criarBarbeiro,
+  atualizarBarbeiro,
+  deletarBarbeiro as deletarBarbeiroApi,
+} from '../api/barbeiro';
 
 interface Barbeiro {
-  id: number;
+  id: number;       // ID local (para controle de estado)
+  apiId?: number;   // ID do backend (para chamadas de API)
   img: string;
   nome: string;
   especialidade: string;
@@ -28,19 +35,6 @@ interface NovoBarbeiroForm {
   imagemUrl: string;
 }
 
-const barbeirosIniciais: Barbeiro[] = [
-  {
-    id: 1,
-    img: 'barbeiros',
-    nome: 'Carlos Silva',
-    especialidade: 'Cortes Clássicos & Modernos',
-    nota: '4.9',
-    avaliacao: '(230)',
-    experiencia: '12 anos de experiência',
-    agendar: 'Agendar com Carlos',
-    curtidas: 47,
-  },
-];
 
 const formVazio: NovoBarbeiroForm = {
   nome: '',
@@ -52,7 +46,8 @@ const formVazio: NovoBarbeiroForm = {
 };
 
 function BarberPage() {
-  const [barbeiros, setBarbeiros] = useState<Barbeiro[]>(barbeirosIniciais);
+  const [barbeiros, setBarbeiros] = useState<Barbeiro[]>([]);
+  const [carregando, setCarregando] = useState(true);
   const [modalAberto, setModalAberto] = useState<boolean>(false);
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [form, setForm] = useState<NovoBarbeiroForm>(formVazio);
@@ -65,6 +60,28 @@ function BarberPage() {
   const { mostrarToast } = useToast();
   const navigate = useNavigate();
   const isAdmin = perfil === 'ADMIN';
+
+  // Carrega barbeiros da API
+  useEffect(() => {
+    listarBarbeiros()
+      .then(dados => {
+        const mapeados: Barbeiro[] = dados.map(b => ({
+          id: b.id,
+          apiId: b.id,
+          img: b.foto || 'barbeiros',
+          nome: b.nome,
+          especialidade: b.especialidade || '',
+          nota: '5.0',
+          avaliacao: `(${b.curtidas})`,
+          experiencia: '',
+          agendar: `Agendar com ${b.nome.split(' ')[0]}`,
+          curtidas: b.curtidas,
+        }));
+        setBarbeiros(mapeados);
+      })
+      .catch(() => {})
+      .finally(() => setCarregando(false));
+  }, []);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>): void {
     const { name, value } = e.target;
@@ -100,25 +117,42 @@ function BarberPage() {
     setEditandoId(null);
   }
 
-  function handleSalvar(e: React.FormEvent<HTMLFormElement>): void {
+  async function handleSalvar(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
     const primeiroNome = form.nome.split(' ')[0];
 
     if (editandoId !== null) {
-      setBarbeiros(prev => prev.map(b => b.id === editandoId ? {
-        ...b,
+      const barbeiro = barbeiros.find(b => b.id === editandoId);
+      const atualizado: Barbeiro = {
+        ...(barbeiro as Barbeiro),
         nome: form.nome,
         especialidade: form.especialidade,
         experiencia: form.experiencia,
         nota: form.nota,
         avaliacao: `(${form.avaliacao})`,
-        img: form.imagemUrl || b.img,
+        img: form.imagemUrl || (barbeiro?.img ?? 'barbeiros'),
         agendar: `Agendar com ${primeiroNome}`,
-      } : b));
+      };
+      setBarbeiros(prev => prev.map(b => b.id === editandoId ? atualizado : b));
+
+      if (barbeiro?.apiId) {
+        try {
+          await atualizarBarbeiro(barbeiro.apiId, {
+            nome: form.nome,
+            especialidade: form.especialidade,
+            foto: form.imagemUrl || barbeiro.img,
+            curtidas: barbeiro.curtidas,
+            ativo: true,
+          });
+        } catch {
+          // Atualização local já feita; erro silencioso
+        }
+      }
       mostrarToast(`Barbeiro "${form.nome}" atualizado com sucesso!`);
     } else {
+      const novoId = Date.now();
       const novo: Barbeiro = {
-        id: Date.now(),
+        id: novoId,
         img: form.imagemUrl || 'barbeiros',
         nome: form.nome,
         especialidade: form.especialidade,
@@ -129,15 +163,41 @@ function BarberPage() {
         curtidas: 0,
       };
       setBarbeiros(prev => [...prev, novo]);
+
+      try {
+        const resp = await criarBarbeiro({
+          nome: form.nome,
+          especialidade: form.especialidade,
+          foto: form.imagemUrl || '',
+          curtidas: 0,
+          ativo: true,
+        });
+        // Atualiza com o ID real do backend
+        setBarbeiros(prev =>
+          prev.map(b => b.id === novoId ? { ...b, apiId: resp.id } : b)
+        );
+      } catch {
+        // Mantém local sem apiId
+      }
+
       mostrarToast(`Barbeiro "${form.nome}" adicionado com sucesso!`);
     }
 
     fecharModal();
   }
 
-  function deletarColaborador(id: number, nome: string): void {
+  async function deletarColaborador(id: number, nome: string): Promise<void> {
+    const barbeiro = barbeiros.find(b => b.id === id);
     setBarbeiros(prev => prev.filter(b => b.id !== id));
     mostrarToast(`Barbeiro "${nome}" removido.`, 'removido');
+
+    if (barbeiro?.apiId) {
+      try {
+        await deletarBarbeiroApi(barbeiro.apiId);
+      } catch {
+        // Remoção local já feita
+      }
+    }
   }
 
   function curtirBarbeiro(id: number, nome: string): void {
@@ -153,6 +213,17 @@ function BarberPage() {
   const barbeirosMostrados = ordenarPorCurtidas
     ? [...barbeiros].sort((a, b) => b.curtidas - a.curtidas)
     : barbeiros;
+
+  if (carregando) {
+    return (
+      <main className="principal__barbeiro">
+        <div className="pagina-carregando">
+          <i className="fa-solid fa-scissors fa-spin"></i>
+          <p>Carregando barbeiros...</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <>

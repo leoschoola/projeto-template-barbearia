@@ -9,6 +9,16 @@ export interface Servico {
   duracao?: number;
 }
 
+export interface BarbeiroOpcao {
+  id: number;
+  nome: string;
+}
+
+export interface UnidadeOpcao {
+  id: number;
+  nome: string;
+}
+
 export interface AgendamentoData {
   nome: string;
   telefone: string;
@@ -26,10 +36,27 @@ interface FormProps {
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   servicos?: Servico[];
+  barbeiros?: BarbeiroOpcao[];
+  unidades?: UnidadeOpcao[];
+  horariosOcupados?: string[];
   carregando?: boolean;
 }
 
-const Form = ({ formData, onChange, onSubmit, servicos = [], carregando = false }: FormProps) => {
+const HORARIOS = [
+  '09:00', '10:00', '11:00',
+  '14:00', '15:00', '16:00', '17:00', '18:00', '19:00',
+];
+
+const Form = ({
+  formData,
+  onChange,
+  onSubmit,
+  servicos = [],
+  barbeiros = [],
+  unidades = [],
+  horariosOcupados = [],
+  carregando = false,
+}: FormProps) => {
   const [erros, setErros] = useState<Record<string, string>>({});
 
   function handleTelefoneChange(e: React.ChangeEvent<HTMLInputElement>): void {
@@ -132,12 +159,18 @@ const Form = ({ formData, onChange, onSubmit, servicos = [], carregando = false 
               value={formData.unidade}
               onChange={handleCampoChange}
               required
+              disabled={carregando}
             >
-              <option value="">Selecione a unidade</option>
-              <option value="centro">Unidade Centro</option>
-              <option value="paulista">Unidade Paulista</option>
+              <option value="">
+                {carregando ? 'Carregando...' : 'Selecione a unidade'}
+              </option>
+              {!carregando && unidades.length === 0 && (
+                <option disabled>Nenhuma unidade cadastrada</option>
+              )}
+              {unidades.map(u => (
+                <option key={u.id} value={String(u.id)}>{u.nome}</option>
+              ))}
             </select>
-            <i className="fa-solid select-icone-seta"></i>
           </div>
         </div>
 
@@ -152,26 +185,20 @@ const Form = ({ formData, onChange, onSubmit, servicos = [], carregando = false 
               value={formData.servico}
               onChange={handleCampoChange}
               required
-              disabled={carregando || servicos.length === 0}
+              disabled={carregando}
             >
               <option value="">
-                {carregando ? 'Carregando serviços...' : servicos.length === 0 ? 'Nenhum serviço disponível' : 'Selecione o serviço'}
+                {carregando ? 'Carregando serviços...' : 'Selecione o serviço'}
               </option>
-              {servicos.length > 0 ? (
-                servicos.map(s => (
-                  <option key={s.id || s.nome} value={String(s.id || s.nome)}>
-                    {s.nome} {s.preco ? `- R$ ${s.preco.toFixed(2)}` : ''}
-                  </option>
-                ))
-              ) : (
-                <>
-                  <option value="corte">Corte Masculino</option>
-                  <option value="barba">Barba Clássica</option>
-                  <option value="combo">Combo Completo</option>
-                </>
+              {!carregando && servicos.length === 0 && (
+                <option disabled>Nenhum serviço cadastrado</option>
               )}
+              {servicos.map(s => (
+                <option key={s.id ?? s.nome} value={String(s.id ?? s.nome)}>
+                  {s.nome}{s.preco ? ` — R$ ${s.preco.toFixed(2).replace('.', ',')}` : ''}
+                </option>
+              ))}
             </select>
-            <i className="fa-solid select-icone-seta"></i>
           </div>
         </div>
 
@@ -185,12 +212,18 @@ const Form = ({ formData, onChange, onSubmit, servicos = [], carregando = false 
               name="barbeiro"
               value={formData.barbeiro}
               onChange={handleCampoChange}
+              disabled={carregando}
             >
-              <option value="">Selecione o barbeiro</option>
-              <option value="joao">João</option>
-              <option value="pedro">Pedro</option>
+              <option value="">
+                {carregando ? 'Carregando...' : 'Selecione o barbeiro'}
+              </option>
+              {!carregando && barbeiros.length === 0 && (
+                <option disabled>Nenhum barbeiro cadastrado</option>
+              )}
+              {barbeiros.map(b => (
+                <option key={b.id} value={String(b.id)}>{b.nome}</option>
+              ))}
             </select>
-            <i className="fa-solid select-icone-seta"></i>
           </div>
         </div>
 
@@ -223,10 +256,15 @@ const Form = ({ formData, onChange, onSubmit, servicos = [], carregando = false 
               required
             >
               <option value="">Selecione o horário</option>
-              <option value="0900">09:00</option>
-              <option value="1000">10:00</option>
+              {HORARIOS.map(h => {
+                const ocupado = horariosOcupados.includes(h);
+                return (
+                  <option key={h} value={h} disabled={ocupado}>
+                    {h}{ocupado ? ' — indisponível' : ''}
+                  </option>
+                );
+              })}
             </select>
-            <i className="fa-solid select-icone-seta"></i>
           </div>
         </div>
 
