@@ -1,70 +1,58 @@
-# Getting Started with Create React App
+# 💈 Fah Cortes — Template de Barbearia
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Site completo para barbearias de pequeno porte, com agendamento online, vitrine de barbeiros, planos de assinatura, produtos e unidades com mapa. Inclui área administrativa para gerenciar todo o conteúdo.
 
-## Available Scripts
+🔗 **Demo:** https://projeto-template-barbearia.vercel.app
 
-In the project directory, you can run:
+---
 
-### `npm start`
+## ✨ Funcionalidades
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+- **Agendamento online** — escolha de barbeiro, serviço, data e horário, com bloqueio de horários já ocupados e aba "Meus Agendamentos"
+- **Barbeiros** — cards com especialidade e sistema de curtidas
+- **Planos de assinatura**, **produtos** e **unidades** (com mapa do Google Maps)
+- **Autenticação JWT** — login, cadastro e perfis (`ADMIN`, `USER`, `BARBEIRO`), com logout automático em token expirado
+- **Painel de admin** — adicionar, editar e remover barbeiros, planos, produtos e unidades via modais, com upload e pré-visualização de imagem
+- **Notificações (toasts)** de sucesso, remoção e erro
+- **Layout responsivo** para celular, tablet e desktop
+- **Modo demo** — sem backend disponível, o site continua navegável com dados locais
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## 🛠️ Tecnologias
 
-### `npm test`
+| Front-end | Back-end (em desenvolvimento) |
+|---|---|
+| React 19 + TypeScript | Java + Spring Boot |
+| React Router v7 | Spring Security + JWT |
+| Context API (auth e toasts) | MySQL 8 |
+| CSS modular por componente | Docker Compose |
+| React Icons / Font Awesome | |
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## 🗂️ Estrutura
 
-### `npm run build`
+```
+src/
+├── api/          # Camada de acesso à API REST (fetch com token JWT)
+├── components/   # Componentes reutilizáveis (Header, Cards, Modal, Form...)
+├── context/      # AuthContext e ToastContext
+├── pages/        # Home, Barbeiros, Agendar, Planos, Produtos, Unidades, Login, Cadastro
+└── utils/
+```
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## 🚀 Rodando localmente
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```bash
+git clone https://github.com/leoschoola/projeto-template-barbearia.git
+cd projeto-template-barbearia
+npm install
+npm start
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+Acesse http://localhost:3000.
 
-### `npm run eject`
+Para usar com a API, suba o backend (porta `8080`) com `docker compose up --build` e ajuste `REACT_APP_API_URL` no arquivo `.env`.
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+## 👤 Autor
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+**Leonardo Schoola** — Desenvolvedor Front-end estudando Back-end
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+[LinkedIn](https://www.linkedin.com/in/leonardoschoola) · leonardoschooladev@gmail.com

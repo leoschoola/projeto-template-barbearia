@@ -1,11 +1,11 @@
 # Barbearia Fah Cortes — Template
 
-React SPA para barbearia, com deploy no GitHub Pages via `gh-pages`.
+React SPA para barbearia, com deploy na Vercel (https://projeto-template-barbearia.vercel.app).
 
 ## Stack
 
 - **React 19** + **TypeScript**
-- **react-router-dom v7** — roteamento SPA com `BrowserRouter` e `basename="/projeto-template-barbearia"`
+- **react-router-dom v7** — roteamento SPA com `BrowserRouter` e `basename={process.env.PUBLIC_URL || "/"}`
 - **react-icons** — ícones (ex: `AiFillCloseCircle` do pacote `ai`)
 - **Font Awesome** — ícones via CDN no `public/index.html`
 - **CRA (react-scripts 5)** — build e dev server
@@ -203,7 +203,7 @@ src={`${process.env.PUBLIC_URL}/imagens/capa1.jpg`}
 ## Deploy
 
 ```bash
-npm run deploy   # build + gh-pages -d build
+git push   # a Vercel faz o deploy automático a cada push na main (SPA rewrites em vercel.json)
 ```
 
 ## Pendências conhecidas

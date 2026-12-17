@@ -135,7 +135,7 @@ function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <BrowserRouter basename="/projeto-template-barbearia">
+        <BrowserRouter basename={process.env.PUBLIC_URL || "/"}>
           <AppContent />
         </BrowserRouter>
       </ToastProvider>
