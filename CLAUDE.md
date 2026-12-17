@@ -62,10 +62,21 @@ Padrões das páginas:
 ```bash
 npm start                                   # front (dev, aponta para a API local)
 CI=true npm run build                       # build como na Vercel (warnings viram erro)
-npm test -- --watchAll=false
-cd backend && ./mvnw test                   # 23 testes
+npm test -- --watchAll=false               # 51 testes unitários (Jest)
+cd backend && ./mvnw test                   # 35 testes (unitários + integração)
 cd backend && docker compose up --build     # API + Postgres (Swagger em /swagger-ui.html)
+npm run test:e2e                            # Playwright, projeto demo (sobe o front em :3100 com mock)
+E2E_API=1 E2E_ADMIN_EMAIL=.. E2E_ADMIN_PASSWORD=.. npm run test:e2e   # + projeto api (front :3200 + API :8080)
 ```
+
+## Testes E2E (Playwright)
+
+- `e2e/comum/` roda nos dois projetos. `e2e/demo/` e `e2e/api/` são exclusivos de cada um.
+- O fixture `cliente` (em `e2e/helpers.ts`) usa a conta demo no projeto `demo` e cadastra uma conta nova por teste no projeto `api`, onde o banco persiste entre execuções.
+- O fixture automático `semErrosNaPagina` faz qualquer teste falhar se a página lançar erro JS ou se aparecer o overlay de erro do dev server. Isso inclui erro de tipo em arquivo `*.test.ts`, que o dev server também checa.
+- O cabeçalho usa menu recolhido em todas as larguras: use `abrirMenu(page)` antes de clicar nos links.
+- Para o projeto `api`, a API precisa liberar `http://localhost:3200` em `CORS_ORIGINS`.
+- Sem screenshots, vídeos ou trace (`playwright.config.ts`).
 
 Deploy do front: push na `master` → a Vercel publica automaticamente. `backend/` fica fora do deploy (`.vercelignore`).
 

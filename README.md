@@ -77,9 +77,26 @@ npm start                   # http://localhost:3000, já aponta para a API local
 
 ## 🧪 Testes
 
+| Camada | Ferramenta | Testes |
+|---|---|---|
+| Back-end | JUnit 5 + Mockito (unitários) e MockMvc (integração, com as migrações Flyway em H2) | 35 |
+| Front-end | Jest + Testing Library (validações, camada de API, servidor mock) | 51 |
+| Ponta a ponta | Playwright: projeto `demo` (site publicado) e projeto `api` (front + API Spring + PostgreSQL) | 35 + 42 |
+
 ```bash
-cd backend && ./mvnw test    # 23 testes: unitários (Mockito) e de integração (MockMvc + Flyway em H2)
-npm test                     # front-end
+cd backend && ./mvnw test                  # back-end
+npm test -- --watchAll=false               # front-end
+npx playwright install chromium            # primeira vez
+npm run test:e2e                           # E2E do modo demonstração (sobe o front sozinho)
+```
+
+E2E contra a API real (fluxos de admin, barbeiro e conflito de horário):
+
+```bash
+cd backend
+CORS_ORIGINS=http://localhost:3000,http://localhost:3200 ADMIN_EMAIL=admin@exemplo.com ADMIN_PASSWORD=troque123 docker compose up --build -d
+cd ..
+E2E_API=1 E2E_ADMIN_EMAIL=admin@exemplo.com E2E_ADMIN_PASSWORD=troque123 npm run test:e2e
 ```
 
 ## 👤 Autor
