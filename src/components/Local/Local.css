@@ -160,6 +160,7 @@
     justify-content: center;
     gap: 0.5rem;
     transition: all 0.3s ease;
+    text-decoration: none; /* "Ver no Mapa" é um link */
 }
 
 .unidade__botao--mapa {

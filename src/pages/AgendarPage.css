@@ -136,6 +136,12 @@
   border: 1px solid #ddd;
 }
 
+.agendamento__status--concluido {
+  background-color: #eaf0fb;
+  color: #2980b9;
+  border: 1px solid #b3cde8;
+}
+
 .agendamento__info {
   display: flex;
   flex-direction: column;

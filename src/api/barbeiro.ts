@@ -1,50 +1,42 @@
-import { apiCall } from './config';
+import { requisicao } from './config';
 
 export interface BarbeiroRequest {
   nome: string;
-  especialidade: string;
-  foto: string;
-  curtidas: number;
-  ativo: boolean;
+  especialidade?: string;
+  experiencia?: string;
+  fotoUrl?: string; // URL ou data URL (base64)
 }
 
 export interface BarbeiroResponse {
   id: number;
   nome: string;
-  especialidade: string;
-  foto: string;
+  especialidade?: string;
+  experiencia?: string;
+  fotoUrl?: string;
   curtidas: number;
-  ativo: boolean;
+  curtidoPorMim: boolean;
 }
 
-export async function listarBarbeiros(): Promise<BarbeiroResponse[]> {
-  const resposta = await apiCall('/barbeiros');
-  if (!resposta.ok) throw new Error(`Erro ao listar barbeiros: ${resposta.status}`);
-  return resposta.json();
+export function listarBarbeiros(): Promise<BarbeiroResponse[]> {
+  return requisicao<BarbeiroResponse[]>('/barbeiros');
 }
 
-export async function criarBarbeiro(dados: BarbeiroRequest): Promise<BarbeiroResponse> {
-  const resposta = await apiCall('/barbeiros', {
-    method: 'POST',
-    body: JSON.stringify(dados),
-  });
-  if (!resposta.ok) throw new Error(`Erro ao criar barbeiro: ${resposta.status}`);
-  return resposta.json();
+export function criarBarbeiro(dados: BarbeiroRequest): Promise<BarbeiroResponse> {
+  return requisicao<BarbeiroResponse>('/barbeiros', { method: 'POST', body: JSON.stringify(dados) });
 }
 
-export async function atualizarBarbeiro(
-  id: number,
-  dados: Partial<BarbeiroRequest>
-): Promise<BarbeiroResponse> {
-  const resposta = await apiCall(`/barbeiros/${id}`, {
-    method: 'PUT',
-    body: JSON.stringify(dados),
-  });
-  if (!resposta.ok) throw new Error(`Erro ao atualizar barbeiro: ${resposta.status}`);
-  return resposta.json();
+export function atualizarBarbeiro(id: number, dados: BarbeiroRequest): Promise<BarbeiroResponse> {
+  return requisicao<BarbeiroResponse>(`/barbeiros/${id}`, { method: 'PUT', body: JSON.stringify(dados) });
 }
 
-export async function deletarBarbeiro(id: number): Promise<void> {
-  const resposta = await apiCall(`/barbeiros/${id}`, { method: 'DELETE' });
-  if (!resposta.ok) throw new Error(`Erro ao deletar barbeiro: ${resposta.status}`);
+export function deletarBarbeiro(id: number): Promise<void> {
+  return requisicao<void>(`/barbeiros/${id}`, { method: 'DELETE' });
+}
+
+export function curtirBarbeiro(id: number): Promise<BarbeiroResponse> {
+  return requisicao<BarbeiroResponse>(`/barbeiros/${id}/curtir`, { method: 'POST' });
+}
+
+export function descurtirBarbeiro(id: number): Promise<BarbeiroResponse> {
+  return requisicao<BarbeiroResponse>(`/barbeiros/${id}/curtir`, { method: 'DELETE' });
 }

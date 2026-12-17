@@ -1,50 +1,34 @@
-import { apiCall } from './config';
+import { requisicao } from './config';
 
 export interface PlanoRequest {
   nome: string;
-  descricao?: string;
+  subtitulo?: string;
   preco: number;
+  icone?: string; // classe do Font Awesome, ex.: fa-crown
   beneficios: string[];
-  validade?: number;
 }
 
 export interface PlanoResponse {
   id: number;
   nome: string;
-  descricao?: string;
+  subtitulo?: string;
   preco: number;
+  icone?: string;
   beneficios: string[];
-  validade?: number;
 }
 
-export async function listarPlanos(): Promise<PlanoResponse[]> {
-  const resposta = await apiCall('/planos');
-  if (!resposta.ok) throw new Error(`Erro ao listar planos: ${resposta.status}`);
-  return resposta.json();
+export function listarPlanos(): Promise<PlanoResponse[]> {
+  return requisicao<PlanoResponse[]>('/planos');
 }
 
-export async function criarPlano(dados: PlanoRequest): Promise<PlanoResponse> {
-  const resposta = await apiCall('/planos', {
-    method: 'POST',
-    body: JSON.stringify(dados),
-  });
-  if (!resposta.ok) throw new Error(`Erro ao criar plano: ${resposta.status}`);
-  return resposta.json();
+export function criarPlano(dados: PlanoRequest): Promise<PlanoResponse> {
+  return requisicao<PlanoResponse>('/planos', { method: 'POST', body: JSON.stringify(dados) });
 }
 
-export async function atualizarPlano(
-  id: number,
-  dados: Partial<PlanoRequest>
-): Promise<PlanoResponse> {
-  const resposta = await apiCall(`/planos/${id}`, {
-    method: 'PUT',
-    body: JSON.stringify(dados),
-  });
-  if (!resposta.ok) throw new Error(`Erro ao atualizar plano: ${resposta.status}`);
-  return resposta.json();
+export function atualizarPlano(id: number, dados: PlanoRequest): Promise<PlanoResponse> {
+  return requisicao<PlanoResponse>(`/planos/${id}`, { method: 'PUT', body: JSON.stringify(dados) });
 }
 
-export async function deletarPlano(id: number): Promise<void> {
-  const resposta = await apiCall(`/planos/${id}`, { method: 'DELETE' });
-  if (!resposta.ok) throw new Error(`Erro ao deletar plano: ${resposta.status}`);
+export function deletarPlano(id: number): Promise<void> {
+  return requisicao<void>(`/planos/${id}`, { method: 'DELETE' });
 }

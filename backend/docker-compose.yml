@@ -1,0 +1,42 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      # Usa o JWT_SECRET exportado no ambiente; o valor padrão serve só para uso local.
+      # O JwtService decodifica o segredo como Base64 (mínimo de 32 bytes), então o padrão
+      # é o Base64 de "dev-secret-troque-em-producao-0123456789abcdef".
+      JWT_SECRET: ${JWT_SECRET:-ZGV2LXNlY3JldC10cm9xdWUtZW0tcHJvZHVjYW8tMDEyMzQ1Njc4OWFiY2RlZg==}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: fahcortes
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      # Conta admin local: defina no arquivo .env (veja .env.example). Sem elas, nenhum admin é criado.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: fahcortes
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - fahcortes-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fahcortes"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  fahcortes-db:

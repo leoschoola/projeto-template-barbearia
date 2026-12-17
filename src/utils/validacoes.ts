@@ -1,20 +1,23 @@
 /**
- * Aplica máscara de celular: (XX) XXXXX-XXXX
- * Aceita 11 dígitos (DDD + 9 dígitos)
+ * Aplica máscara de telefone:
+ * - fixo (10 dígitos):   (XX) XXXX-XXXX
+ * - celular (11 dígitos): (XX) XXXXX-XXXX
  */
 export function mascaraTelefone(valor: string): string {
   const digits = valor.replace(/\D/g, '').slice(0, 11);
   if (digits.length === 0) return '';
   if (digits.length <= 2) return `(${digits}`;
-  if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
 }
 
 /**
- * Valida se o telefone está no formato (XX) XXXXX-XXXX
+ * Valida telefone fixo (XX) XXXX-XXXX ou celular (XX) XXXXX-XXXX.
+ * Mesma regra do RegisterRequestDTO no back-end.
  */
 export function validarTelefone(telefone: string): boolean {
-  return /^\(\d{2}\) \d{5}-\d{4}$/.test(telefone);
+  return /^\(\d{2}\) \d{4,5}-\d{4}$/.test(telefone);
 }
 
 /**

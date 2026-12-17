@@ -1,49 +1,62 @@
-import { apiCall } from './config';
+import { requisicao } from './config';
+import { ServicoResponse } from './servico';
 
+export type StatusAgendamento = 'CONFIRMADO' | 'CANCELADO' | 'CONCLUIDO';
+
+/** O cliente não vai no corpo: o back-end usa a pessoa dona do token. */
 export interface AgendamentoRequest {
-  clienteId: number;
   barbeiroId: number;
   servicoId: number;
   unidadeId?: number;
-  dataHora: string; // ISO: "2024-03-15T09:00:00"
+  dataHora: string; // ISO: "2026-03-15T09:00:00"
   observacoes?: string;
 }
 
-export interface AgendamentoApiResponse {
+export interface Resumo {
   id: number;
-  clienteId: number;
-  barbeiroId: number;
-  servicoId: number;
-  unidadeId?: number;
+  nome: string;
+}
+
+export interface AgendamentoResponse {
+  id: number;
+  cliente: Resumo;
+  barbeiro: Resumo;
+  servico: ServicoResponse;
+  unidade?: Resumo | null;
   dataHora: string;
-  status: 'CONFIRMADO' | 'CANCELADO' | 'CONCLUIDO' | 'PENDENTE';
+  status: StatusAgendamento;
   observacoes?: string;
+  criadoEm?: string;
 }
 
-export async function listarAgendamentos(
-  clienteId?: number
-): Promise<AgendamentoApiResponse[]> {
-  const url = clienteId ? `/agendamentos?clienteId=${clienteId}` : '/agendamentos';
-  const resposta = await apiCall(url);
-  if (!resposta.ok) throw new Error(`Erro ao listar agendamentos: ${resposta.status}`);
-  return resposta.json();
+export function criarAgendamento(dados: AgendamentoRequest): Promise<AgendamentoResponse> {
+  return requisicao<AgendamentoResponse>('/agendamentos', { method: 'POST', body: JSON.stringify(dados) });
 }
 
-export async function criarAgendamento(
-  dados: AgendamentoRequest
-): Promise<AgendamentoApiResponse> {
-  const resposta = await apiCall('/agendamentos', {
-    method: 'POST',
-    body: JSON.stringify(dados),
-  });
-  if (!resposta.ok) throw new Error(`Erro ao criar agendamento: ${resposta.status}`);
-  return resposta.json();
+/** Agendamentos da pessoa autenticada. */
+export function listarMeusAgendamentos(): Promise<AgendamentoResponse[]> {
+  return requisicao<AgendamentoResponse[]>('/agendamentos/me');
 }
 
-export async function cancelarAgendamentoApi(
-  id: number
-): Promise<AgendamentoApiResponse> {
-  const resposta = await apiCall(`/agendamentos/${id}/cancelar`, { method: 'PATCH' });
-  if (!resposta.ok) throw new Error(`Erro ao cancelar agendamento: ${resposta.status}`);
-  return resposta.json();
+/** Agenda da barbearia: ADMIN vê todos; BARBEIRO vê os seus. */
+export function listarAgenda(filtros: { status?: StatusAgendamento; data?: string } = {}): Promise<AgendamentoResponse[]> {
+  const params = new URLSearchParams();
+  if (filtros.status) params.set('status', filtros.status);
+  if (filtros.data) params.set('data', filtros.data);
+  const query = params.toString();
+  return requisicao<AgendamentoResponse[]>(`/agendamentos${query ? `?${query}` : ''}`);
+}
+
+/** Horários (HH:mm) já reservados de um barbeiro em uma data (YYYY-MM-DD). */
+export function listarHorariosOcupados(barbeiroId: number, data: string): Promise<string[]> {
+  const params = new URLSearchParams({ barbeiroId: String(barbeiroId), data });
+  return requisicao<string[]>(`/agendamentos/horarios-ocupados?${params}`);
+}
+
+export function cancelarAgendamento(id: number): Promise<AgendamentoResponse> {
+  return requisicao<AgendamentoResponse>(`/agendamentos/${id}/cancelar`, { method: 'PATCH' });
+}
+
+export function concluirAgendamento(id: number): Promise<AgendamentoResponse> {
+  return requisicao<AgendamentoResponse>(`/agendamentos/${id}/concluir`, { method: 'PATCH' });
 }

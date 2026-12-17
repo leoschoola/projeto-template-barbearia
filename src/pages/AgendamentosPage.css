@@ -204,6 +204,30 @@
   color: #fff;
 }
 
+.agendamento-item__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.agendamento-item__concluir {
+  margin-top: 1rem;
+  background: none;
+  border: 1px solid #2980b9;
+  color: #2980b9;
+  border-radius: 0.4rem;
+  padding: 0.4rem 1rem;
+  font-size: 0.82rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.agendamento-item__concluir:hover {
+  background: #2980b9;
+  color: #fff;
+}
+
 @media (max-width: 500px) {
   .agendamento-item__corpo {
     grid-template-columns: 1fr;

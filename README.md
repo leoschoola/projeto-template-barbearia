@@ -1,55 +1,86 @@
 # 💈 Fah Cortes — Template de Barbearia
 
-Site completo para barbearias de pequeno porte, com agendamento online, vitrine de barbeiros, planos de assinatura, produtos e unidades com mapa. Inclui área administrativa para gerenciar todo o conteúdo.
+Aplicação full stack para barbearias: site em **React + TypeScript** e API REST em **Java + Spring Boot** com autenticação **JWT** e banco **PostgreSQL**.
+
+Inclui agendamento online com bloqueio de horários, vitrine de barbeiros com curtidas, planos de assinatura, produtos, unidades com mapa e um painel para o administrador e os barbeiros gerenciarem a agenda.
 
 🔗 **Demo:** https://projeto-template-barbearia.vercel.app
+
+> A demo pública roda em **modo demonstração**: o front usa um servidor mock que responde no mesmo formato da API Spring, com os dados salvos no seu navegador. A API completa está na pasta [`backend/`](backend/) e roda localmente com Docker.
+>
+> **Conta de cliente para testar:** `cliente@fahcortes.com` / `senha123`
 
 ---
 
 ## ✨ Funcionalidades
 
-- **Agendamento online** — escolha de barbeiro, serviço, data e horário, com bloqueio de horários já ocupados e aba "Meus Agendamentos"
-- **Barbeiros** — cards com especialidade e sistema de curtidas
-- **Planos de assinatura**, **produtos** e **unidades** (com mapa do Google Maps)
-- **Autenticação JWT** — login, cadastro e perfis (`ADMIN`, `USER`, `BARBEIRO`), com logout automático em token expirado
-- **Painel de admin** — adicionar, editar e remover barbeiros, planos, produtos e unidades via modais, com upload e pré-visualização de imagem
-- **Notificações (toasts)** de sucesso, remoção e erro
-- **Layout responsivo** para celular, tablet e desktop
-- **Modo demo** — sem backend disponível, o site continua navegável com dados locais
+- **Agendamento online:** escolha de unidade, serviço, barbeiro, data e horário. Horários ocupados e já encerrados ficam bloqueados, e o back-end recusa conflitos (409).
+- **Meus agendamentos:** lista e cancelamento dos próprios horários.
+- **Agenda da barbearia:** o admin vê todos os agendamentos e o barbeiro vê os dele; dá para filtrar por status e data e concluir ou cancelar atendimentos.
+- **Barbeiros:** cards com especialidade e curtidas (uma por cliente, curtir/descurtir).
+- **Planos, produtos e unidades:** catálogo público; o admin cadastra, edita e remove pelo próprio site, com upload de imagem.
+- **Autenticação JWT** com três perfis (`USER`, `BARBEIRO`, `ADMIN`) e logout automático quando o token expira.
+- **Layout responsivo** para celular, tablet e desktop.
 
 ## 🛠️ Tecnologias
 
-| Front-end | Back-end (em desenvolvimento) |
+| Front-end | Back-end |
 |---|---|
-| React 19 + TypeScript | Java + Spring Boot |
-| React Router v7 | Spring Security + JWT |
-| Context API (auth e toasts) | MySQL 8 |
-| CSS modular por componente | Docker Compose |
-| React Icons / Font Awesome | |
+| React 19 + TypeScript | Java 25 + Spring Boot 4 |
+| React Router v7 | Spring Security + JWT (jjwt) |
+| Context API (auth e toasts) | Spring Data JPA + Hibernate |
+| CSS por componente | PostgreSQL 17 + Flyway |
+| Vercel | Bean Validation, Swagger (springdoc), Actuator |
+| | JUnit 5, Mockito, MockMvc, H2 · Docker Compose |
 
 ## 🗂️ Estrutura
 
 ```
-src/
-├── api/          # Camada de acesso à API REST (fetch com token JWT)
-├── components/   # Componentes reutilizáveis (Header, Cards, Modal, Form...)
-├── context/      # AuthContext e ToastContext
-├── pages/        # Home, Barbeiros, Agendar, Planos, Produtos, Unidades, Login, Cadastro
-└── utils/
+/                     → front-end React (publicado na Vercel)
+├── src/
+│   ├── api/          # Chamadas à API REST + servidor mock do modo demonstração
+│   ├── components/   # Componentes reutilizáveis (Header, Cards, Modal, Form...)
+│   ├── context/      # AuthContext (JWT) e ToastContext
+│   └── pages/        # Home, Barbeiros, Agendar, Agenda, Planos, Produtos, Unidades, Login, Cadastro
+└── backend/          → API Spring Boot (veja backend/README.md)
+    └── src/main/java/br/com/fahcortes/api/
+        ├── controller/  dto/  mapper/  model/  repository/  service/
+        ├── security/    # Filtro JWT e resposta 401 padronizada
+        ├── config/      # Segurança, CORS, Swagger, criação do admin
+        └── exception/   # Tratamento global de erros
 ```
 
 ## 🚀 Rodando localmente
 
+**Front-end com dados de demonstração (sem back-end):**
+
 ```bash
-git clone https://github.com/leoschoola/projeto-template-barbearia.git
-cd projeto-template-barbearia
 npm install
-npm start
+REACT_APP_USE_MOCK=true npm start
 ```
 
-Acesse http://localhost:3000.
+**Front-end + API real com PostgreSQL:**
 
-Para usar com a API, suba o backend (porta `8080`) com `docker compose up --build` e ajuste `REACT_APP_API_URL` no arquivo `.env`.
+```bash
+# 1. API + banco (precisa do Docker)
+cd backend
+cp .env.example .env        # defina ADMIN_EMAIL e ADMIN_PASSWORD
+docker compose up --build   # API em http://localhost:8080
+
+# 2. Front-end (em outro terminal, na raiz do projeto)
+npm install
+npm start                   # http://localhost:3000, já aponta para a API local
+```
+
+- Swagger: http://localhost:8080/swagger-ui.html
+- Contas de desenvolvimento: `cliente@fahcortes.com` e `barbeiro@fahcortes.com`, ambas com a senha `senha123`. O admin é o que você definiu no `.env`.
+
+## 🧪 Testes
+
+```bash
+cd backend && ./mvnw test    # 23 testes: unitários (Mockito) e de integração (MockMvc + Flyway em H2)
+npm test                     # front-end
+```
 
 ## 👤 Autor
 

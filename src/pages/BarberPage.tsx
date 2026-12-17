@@ -6,82 +6,51 @@ import BarberCard from '../components/Barber-card';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { mensagemDeErro } from '../api/config';
 import {
+  BarbeiroResponse,
   listarBarbeiros,
   criarBarbeiro,
   atualizarBarbeiro,
-  deletarBarbeiro as deletarBarbeiroApi,
+  deletarBarbeiro,
+  curtirBarbeiro,
+  descurtirBarbeiro,
 } from '../api/barbeiro';
-
-interface Barbeiro {
-  id: number;       // ID local (para controle de estado)
-  apiId?: number;   // ID do backend (para chamadas de API)
-  img: string;
-  nome: string;
-  especialidade: string;
-  nota: string;
-  avaliacao: string;
-  experiencia: string;
-  agendar: string;
-  curtidas: number;
-}
 
 interface NovoBarbeiroForm {
   nome: string;
   especialidade: string;
   experiencia: string;
-  nota: string;
-  avaliacao: string;
   imagemUrl: string;
 }
-
 
 const formVazio: NovoBarbeiroForm = {
   nome: '',
   especialidade: '',
   experiencia: '',
-  nota: '5.0',
-  avaliacao: '0',
   imagemUrl: '',
 };
 
 function BarberPage() {
-  const [barbeiros, setBarbeiros] = useState<Barbeiro[]>([]);
+  const [barbeiros, setBarbeiros] = useState<BarbeiroResponse[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [erroCarregamento, setErroCarregamento] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [modalAberto, setModalAberto] = useState<boolean>(false);
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [form, setForm] = useState<NovoBarbeiroForm>(formVazio);
   const [ordenarPorCurtidas, setOrdenarPorCurtidas] = useState<boolean>(false);
-  const [curtidasLocais, setCurtidasLocais] = useState<Set<number>>(() => {
-    const saved = localStorage.getItem('fahcortes_curtidas');
-    return saved ? new Set(JSON.parse(saved)) : new Set<number>();
-  });
-  const { perfil } = useAuth();
+  const { perfil, isLogado } = useAuth();
   const { mostrarToast } = useToast();
   const navigate = useNavigate();
   const isAdmin = perfil === 'ADMIN';
 
-  // Carrega barbeiros da API
   useEffect(() => {
     listarBarbeiros()
-      .then(dados => {
-        const mapeados: Barbeiro[] = dados.map(b => ({
-          id: b.id,
-          apiId: b.id,
-          img: b.foto || 'barbeiros',
-          nome: b.nome,
-          especialidade: b.especialidade || '',
-          nota: '5.0',
-          avaliacao: `(${b.curtidas})`,
-          experiencia: '',
-          agendar: `Agendar com ${b.nome.split(' ')[0]}`,
-          curtidas: b.curtidas,
-        }));
-        setBarbeiros(mapeados);
-      })
-      .catch(() => {})
+      .then(setBarbeiros)
+      .catch(() => setErroCarregamento(true))
       .finally(() => setCarregando(false));
-  }, []);
+  }, [isLogado]); // recarrega ao logar/deslogar para atualizar "curtido por mim"
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>): void {
     const { name, value } = e.target;
@@ -98,14 +67,12 @@ function BarberPage() {
     reader.readAsDataURL(file);
   }
 
-  function abrirEdicao(b: Barbeiro): void {
+  function abrirEdicao(b: BarbeiroResponse): void {
     setForm({
       nome: b.nome,
-      especialidade: b.especialidade,
-      experiencia: b.experiencia,
-      nota: b.nota,
-      avaliacao: b.avaliacao.replace(/[()]/g, ''),
-      imagemUrl: b.img.startsWith('data:') || b.img.startsWith('http') ? b.img : '',
+      especialidade: b.especialidade ?? '',
+      experiencia: b.experiencia ?? '',
+      imagemUrl: b.fotoUrl ?? '',
     });
     setEditandoId(b.id);
     setModalAberto(true);
@@ -119,95 +86,55 @@ function BarberPage() {
 
   async function handleSalvar(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    const primeiroNome = form.nome.split(' ')[0];
+    const dados = {
+      nome: form.nome,
+      especialidade: form.especialidade,
+      experiencia: form.experiencia,
+      fotoUrl: form.imagemUrl || undefined,
+    };
 
-    if (editandoId !== null) {
-      const barbeiro = barbeiros.find(b => b.id === editandoId);
-      const atualizado: Barbeiro = {
-        ...(barbeiro as Barbeiro),
-        nome: form.nome,
-        especialidade: form.especialidade,
-        experiencia: form.experiencia,
-        nota: form.nota,
-        avaliacao: `(${form.avaliacao})`,
-        img: form.imagemUrl || (barbeiro?.img ?? 'barbeiros'),
-        agendar: `Agendar com ${primeiroNome}`,
-      };
-      setBarbeiros(prev => prev.map(b => b.id === editandoId ? atualizado : b));
-
-      if (barbeiro?.apiId) {
-        try {
-          await atualizarBarbeiro(barbeiro.apiId, {
-            nome: form.nome,
-            especialidade: form.especialidade,
-            foto: form.imagemUrl || barbeiro.img,
-            curtidas: barbeiro.curtidas,
-            ativo: true,
-          });
-        } catch {
-          // Atualização local já feita; erro silencioso
-        }
+    setSalvando(true);
+    try {
+      if (editandoId !== null) {
+        const atualizado = await atualizarBarbeiro(editandoId, dados);
+        setBarbeiros(prev => prev.map(b => b.id === editandoId ? atualizado : b));
+        mostrarToast(`Barbeiro "${atualizado.nome}" atualizado com sucesso!`);
+      } else {
+        const novo = await criarBarbeiro(dados);
+        setBarbeiros(prev => [...prev, novo]);
+        mostrarToast(`Barbeiro "${novo.nome}" adicionado com sucesso!`);
       }
-      mostrarToast(`Barbeiro "${form.nome}" atualizado com sucesso!`);
-    } else {
-      const novoId = Date.now();
-      const novo: Barbeiro = {
-        id: novoId,
-        img: form.imagemUrl || 'barbeiros',
-        nome: form.nome,
-        especialidade: form.especialidade,
-        nota: form.nota,
-        avaliacao: `(${form.avaliacao})`,
-        experiencia: form.experiencia,
-        agendar: `Agendar com ${primeiroNome}`,
-        curtidas: 0,
-      };
-      setBarbeiros(prev => [...prev, novo]);
-
-      try {
-        const resp = await criarBarbeiro({
-          nome: form.nome,
-          especialidade: form.especialidade,
-          foto: form.imagemUrl || '',
-          curtidas: 0,
-          ativo: true,
-        });
-        // Atualiza com o ID real do backend
-        setBarbeiros(prev =>
-          prev.map(b => b.id === novoId ? { ...b, apiId: resp.id } : b)
-        );
-      } catch {
-        // Mantém local sem apiId
-      }
-
-      mostrarToast(`Barbeiro "${form.nome}" adicionado com sucesso!`);
-    }
-
-    fecharModal();
-  }
-
-  async function deletarColaborador(id: number, nome: string): Promise<void> {
-    const barbeiro = barbeiros.find(b => b.id === id);
-    setBarbeiros(prev => prev.filter(b => b.id !== id));
-    mostrarToast(`Barbeiro "${nome}" removido.`, 'removido');
-
-    if (barbeiro?.apiId) {
-      try {
-        await deletarBarbeiroApi(barbeiro.apiId);
-      } catch {
-        // Remoção local já feita
-      }
+      fecharModal();
+    } catch (erro) {
+      mostrarToast(mensagemDeErro(erro, 'Não foi possível salvar o barbeiro.'), 'erro');
+    } finally {
+      setSalvando(false);
     }
   }
 
-  function curtirBarbeiro(id: number, nome: string): void {
-    if (curtidasLocais.has(id)) return;
-    setBarbeiros(prev => prev.map(b => b.id === id ? { ...b, curtidas: b.curtidas + 1 } : b));
-    const novas = new Set(curtidasLocais);
-    novas.add(id);
-    setCurtidasLocais(novas);
-    localStorage.setItem('fahcortes_curtidas', JSON.stringify([...novas]));
-    mostrarToast(`Você curtiu ${nome}!`);
+  async function removerBarbeiro(b: BarbeiroResponse): Promise<void> {
+    try {
+      await deletarBarbeiro(b.id);
+      setBarbeiros(prev => prev.filter(item => item.id !== b.id));
+      mostrarToast(`Barbeiro "${b.nome}" removido.`, 'removido');
+    } catch (erro) {
+      mostrarToast(mensagemDeErro(erro, 'Não foi possível remover o barbeiro.'), 'erro');
+    }
+  }
+
+  async function alternarCurtida(b: BarbeiroResponse): Promise<void> {
+    if (!isLogado) {
+      mostrarToast('Faça login para curtir um barbeiro.', 'erro');
+      navigate('/login', { state: { from: { pathname: '/barbeiros' } } });
+      return;
+    }
+    try {
+      const atualizado = b.curtidoPorMim ? await descurtirBarbeiro(b.id) : await curtirBarbeiro(b.id);
+      setBarbeiros(prev => prev.map(item => item.id === b.id ? atualizado : item));
+      if (atualizado.curtidoPorMim) mostrarToast(`Você curtiu ${b.nome}!`);
+    } catch (erro) {
+      mostrarToast(mensagemDeErro(erro, 'Não foi possível registrar a curtida.'), 'erro');
+    }
   }
 
   const barbeirosMostrados = ordenarPorCurtidas
@@ -248,24 +175,29 @@ function BarberPage() {
           </button>
         </div>
 
+        {erroCarregamento && (
+          <div className="pagina-vazia">
+            <i className="fa-solid fa-plug-circle-xmark"></i>
+            <p>Não foi possível carregar os barbeiros. Tente novamente em instantes.</p>
+          </div>
+        )}
+
         <div className="barbeiros__cartoes">
           {barbeirosMostrados.map(b => (
             <BarberCard
               key={b.id}
-              img={b.img}
+              img={b.fotoUrl || 'barbeiros'}
               nome={b.nome}
-              especialidade={b.especialidade}
-              nota={b.nota}
-              avaliacao={b.avaliacao}
-              experiencia={b.experiencia}
-              agendar={b.agendar}
+              especialidade={b.especialidade ?? ''}
+              experiencia={b.experiencia ?? ''}
+              agendar={`Agendar com ${b.nome.split(' ')[0]}`}
               curtidas={b.curtidas}
-              jaCurtiu={curtidasLocais.has(b.id)}
+              jaCurtiu={b.curtidoPorMim}
               isAdmin={isAdmin}
-              aoAgendar={() => navigate('/agendar')}
+              aoAgendar={() => navigate('/agendar', { state: { barbeiroId: b.id } })}
               aoEditar={() => abrirEdicao(b)}
-              aoDeletar={() => deletarColaborador(b.id, b.nome)}
-              aoCurtir={() => curtirBarbeiro(b.id, b.nome)}
+              aoDeletar={() => removerBarbeiro(b)}
+              aoCurtir={() => alternarCurtida(b)}
             />
           ))}
         </div>
@@ -279,23 +211,15 @@ function BarberPage() {
           <form className="modal__form" onSubmit={handleSalvar}>
             <div className="modal__campo">
               <label htmlFor="nome">Nome completo</label>
-              <input id="nome" type="text" name="nome" value={form.nome} onChange={handleChange} placeholder="Ex: João Santos" required />
+              <input id="nome" type="text" name="nome" value={form.nome} onChange={handleChange} placeholder="Ex: João Santos" maxLength={100} required />
             </div>
             <div className="modal__campo">
               <label htmlFor="especialidade">Especialidade</label>
-              <input id="especialidade" type="text" name="especialidade" value={form.especialidade} onChange={handleChange} placeholder="Ex: Cortes Clássicos & Degradê" required />
+              <input id="especialidade" type="text" name="especialidade" value={form.especialidade} onChange={handleChange} placeholder="Ex: Cortes Clássicos & Degradê" maxLength={100} required />
             </div>
             <div className="modal__campo">
               <label htmlFor="experiencia">Experiência</label>
-              <input id="experiencia" type="text" name="experiencia" value={form.experiencia} onChange={handleChange} placeholder="Ex: 5 anos de experiência" required />
-            </div>
-            <div className="modal__campo">
-              <label htmlFor="nota">Nota (1.0 – 5.0)</label>
-              <input id="nota" type="number" name="nota" min="1" max="5" step="0.1" value={form.nota} onChange={handleChange} required />
-            </div>
-            <div className="modal__campo">
-              <label htmlFor="avaliacao">Nº de avaliações</label>
-              <input id="avaliacao" type="number" name="avaliacao" min="0" value={form.avaliacao} onChange={handleChange} required />
+              <input id="experiencia" type="text" name="experiencia" value={form.experiencia} onChange={handleChange} placeholder="Ex: 5 anos de experiência" maxLength={100} required />
             </div>
             <div className="modal__campo">
               <label htmlFor="imagem-barbeiro">Foto do barbeiro</label>
@@ -304,8 +228,8 @@ function BarberPage() {
                 <img src={form.imagemUrl} alt="Prévia" className="modal__imagem-previa" />
               )}
             </div>
-            <button type="submit" className="modal__botao-salvar">
-              {editandoId !== null ? 'Salvar alterações' : 'Adicionar'}
+            <button type="submit" className="modal__botao-salvar" disabled={salvando}>
+              {salvando ? 'Salvando...' : editandoId !== null ? 'Salvar alterações' : 'Adicionar'}
             </button>
           </form>
         </Modal>

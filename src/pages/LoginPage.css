@@ -176,3 +176,32 @@
     font-size: 1rem;
   }
 }
+
+/* Caixa com a conta de demonstração (modo mock) */
+.login-demo {
+  width: 100%;
+  font-size: 0.85rem;
+  color: #6b4f1d;
+  background-color: #fdf6e3;
+  border: 1px dashed #d4a017;
+  border-radius: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.login-demo__botao {
+  margin-top: 0.4rem;
+  background: none;
+  border: 1px solid #d4a017;
+  border-radius: 0.3rem;
+  color: #6b4f1d;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.login-demo__botao:hover {
+  background-color: #d4a017;
+  color: #fff;
+}

@@ -2,7 +2,6 @@ import './Local.css';
 
 interface LocalProps {
   nomeUnidade: string;
-  distacia: string;
   endereco: string;
   telefone: string;
   horario: string;
@@ -10,9 +9,12 @@ interface LocalProps {
   isAdmin?: boolean;
   aoDeletar?: () => void;
   aoEditar?: () => void;
+  aoAgendar?: () => void;
 }
 
-const Local = ({ nomeUnidade, distacia, endereco, telefone, horario, mapaUrl, isAdmin, aoDeletar, aoEditar }: LocalProps) => {
+const Local = ({ nomeUnidade, endereco, telefone, horario, mapaUrl, isAdmin, aoDeletar, aoEditar, aoAgendar }: LocalProps) => {
+  const linkMapa = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}`;
+
   return (
     <article className="unidade__card">
       {isAdmin && (
@@ -28,20 +30,19 @@ const Local = ({ nomeUnidade, distacia, endereco, telefone, horario, mapaUrl, is
 
       <div className="unidade__cabecalho-card">
         <h3 className="unidade__nome">{nomeUnidade}</h3>
-        <span className="unidade__distancia">{distacia}</span>
       </div>
 
       <div className="unidade__detalhes">
         <p className="unidade__item"><i className="fa-solid fa-location-dot"></i> {endereco}</p>
-        <p className="unidade__item"><i className="fa-solid fa-phone"></i> {telefone}</p>
-        <p className="unidade__item"><i className="fa-regular fa-clock"></i> {horario}</p>
+        {telefone && <p className="unidade__item"><i className="fa-solid fa-phone"></i> {telefone}</p>}
+        {horario && <p className="unidade__item"><i className="fa-regular fa-clock"></i> {horario}</p>}
       </div>
 
       <div className="unidade__botoes">
-        <button className="unidade__botao unidade__botao--mapa">
+        <a className="unidade__botao unidade__botao--mapa" href={linkMapa} target="_blank" rel="noopener noreferrer">
           <i className="fa-solid fa-map-location-dot"></i> Ver no Mapa
-        </button>
-        <button className="unidade__botao unidade__botao--agendar">Agendar Aqui</button>
+        </a>
+        <button className="unidade__botao unidade__botao--agendar" onClick={aoAgendar}>Agendar Aqui</button>
       </div>
 
       {mapaUrl && (

@@ -1,27 +1,24 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { apiCall } from '../api/config';
+import { mensagemDeErro } from '../api/config';
+import { registrar } from '../api/auth';
 import { validarEmail, validarSenha } from '../utils/validacoes';
-import { useAuth } from '../context/AuthContext';
 import './LoginPage.css';
 import './CadastroPage.css';
 
+// Sem campo de perfil: o cadastro público sempre cria cliente (USER).
+// Contas de barbeiro/admin são criadas pela barbearia, não por quem visita o site.
 interface CadastroForm {
   nome: string;
   email: string;
   senha: string;
-  tipo: 'ADMIN' | 'USER' | 'BARBEIRO';
 }
 
 function CadastroPage() {
-  const { perfil } = useAuth();
-  const isAdmin = perfil === 'ADMIN';
-
   const [form, setForm] = useState<CadastroForm>({
     nome: '',
     email: '',
     senha: '',
-    tipo: 'USER',
   });
   const [erro, setErro] = useState<string>('');
   const [sucesso, setSucesso] = useState<string>('');
@@ -58,19 +55,11 @@ function CadastroPage() {
     setCarregando(true);
 
     try {
-      const resposta = await apiCall('/usuarios', {
-        method: 'POST',
-        body: JSON.stringify(form),
-      });
-
-      if (!resposta.ok) {
-        throw new Error('Erro ao criar conta');
-      }
-
+      await registrar(form);
       setSucesso('Conta criada com sucesso! Redirecionando para o login...');
       setTimeout(() => navigate('/login'), 2000);
-    } catch {
-      setErro('Não foi possível criar a conta. Verifique os dados e tente novamente.');
+    } catch (e) {
+      setErro(mensagemDeErro(e, 'Não foi possível criar a conta. Verifique os dados e tente novamente.'));
     } finally {
       setCarregando(false);
     }
@@ -136,23 +125,6 @@ function CadastroPage() {
               <span className="login-campo-erro">{errosCampos.senha}</span>
             )}
           </div>
-
-          {isAdmin && (
-            <div className="login-campo">
-              <label htmlFor="tipo">Perfil</label>
-              <select
-                id="tipo"
-                name="tipo"
-                value={form.tipo}
-                onChange={handleChange}
-                className="cadastro-select"
-              >
-                <option value="USER">Cliente</option>
-                <option value="BARBEIRO">Barbeiro</option>
-                <option value="ADMIN">Administrador</option>
-              </select>
-            </div>
-          )}
 
           {erro && <p className="login-erro">{erro}</p>}
           {sucesso && <p className="login-sucesso">{sucesso}</p>}

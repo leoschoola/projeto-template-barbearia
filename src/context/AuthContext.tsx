@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { apiCall, LoginResponse, registrarLogout } from '../api/config';
+import { registrarLogout, Perfil } from '../api/config';
+import { autenticar } from '../api/auth';
 
-export type Perfil = 'ADMIN' | 'USER' | 'BARBEIRO';
+export type { Perfil };
 
 interface AuthContextData {
   token: string | null;
@@ -19,7 +20,8 @@ const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 /** Decodifica o payload do JWT e verifica se está expirado. */
 function tokenExpirado(token: string): boolean {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(base64));
     return typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
   } catch {
     return true; // token malformado = inválido
@@ -55,51 +57,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [userId, setUserId] = useState<number | null>(() => {
     if (!token) return null;
-    const saved = localStorage.getItem('fahcortes_userId');
-    const id = saved ? Number(saved) : null;
+    const id = Number(localStorage.getItem('fahcortes_userId'));
     return id && !isNaN(id) ? id : null;
   });
 
   async function login(emailParam: string, senha: string): Promise<void> {
-    const resposta = await apiCall('/login', {
-      method: 'POST',
-      body: JSON.stringify({ email: emailParam, senha }),
-    });
-
-    if (!resposta.ok) {
-      throw new Error('Email ou senha inválidos');
-    }
-
-    const dados: LoginResponse = await resposta.json();
-    const perfilRecebido: Perfil = dados.role ?? 'USER';
+    // POST /auth/login já devolve token + dados do usuário + perfil (um único request).
+    const dados = await autenticar(emailParam, senha);
 
     localStorage.setItem('fahcortes_token', dados.token);
-    localStorage.setItem('fahcortes_perfil', perfilRecebido);
-    localStorage.setItem('fahcortes_email', emailParam);
+    localStorage.setItem('fahcortes_perfil', dados.role);
+    localStorage.setItem('fahcortes_email', dados.usuario.email);
+    localStorage.setItem('fahcortes_nome', dados.usuario.nome);
+    localStorage.setItem('fahcortes_userId', String(dados.usuario.id));
     setToken(dados.token);
-    setPerfil(perfilRecebido);
-    setEmail(emailParam);
-
-    // Busca nome e id do usuário pelo email
-    try {
-      const userResp = await apiCall(
-        `/usuarios/email?email=${encodeURIComponent(emailParam)}`,
-        { token: dados.token }
-      );
-      if (userResp.ok) {
-        const usuario = await userResp.json();
-        const nomeUsuario: string = usuario.nome ?? '';
-        const idUsuario: number = Number(usuario.id);
-        if (!isNaN(idUsuario)) {
-          localStorage.setItem('fahcortes_nome', nomeUsuario);
-          localStorage.setItem('fahcortes_userId', String(idUsuario));
-          setNome(nomeUsuario);
-          setUserId(idUsuario);
-        }
-      }
-    } catch {
-      // Backend pode estar indisponível
-    }
+    setPerfil(dados.role);
+    setEmail(dados.usuario.email);
+    setNome(dados.usuario.nome);
+    setUserId(dados.usuario.id);
   }
 
   const logout = useCallback((): void => {

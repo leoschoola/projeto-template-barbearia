@@ -2,25 +2,17 @@ import { useState, useEffect } from 'react';
 import TituloTextoPadrao from '../components/TituloTextoPadrao';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { listarAgendamentos, cancelarAgendamentoApi, AgendamentoApiResponse } from '../api/agendamento';
-import { listarBarbeiros } from '../api/barbeiro';
-import { listarServicos } from '../api/servico';
-import { listarUnidades } from '../api/unidade';
-import { apiCall } from '../api/config';
+import { mensagemDeErro } from '../api/config';
+import {
+  AgendamentoResponse,
+  StatusAgendamento,
+  listarAgenda,
+  cancelarAgendamento,
+  concluirAgendamento,
+} from '../api/agendamento';
 import './AgendamentosPage.css';
 
-async function buscarNomeCliente(id: number): Promise<string> {
-  try {
-    const resp = await apiCall(`/usuarios/${id}`);
-    if (!resp.ok) return `Cliente #${id}`;
-    const dados = await resp.json();
-    return dados.nome || `Cliente #${id}`;
-  } catch {
-    return `Cliente #${id}`;
-  }
-}
-
-type FiltroStatus = 'TODOS' | 'CONFIRMADO' | 'CANCELADO' | 'PENDENTE' | 'CONCLUIDO';
+type FiltroStatus = 'TODOS' | StatusAgendamento;
 
 function formatarDataHora(dataHora: string): string {
   const [data, hora] = dataHora.split('T');
@@ -28,68 +20,35 @@ function formatarDataHora(dataHora: string): string {
   return `${dia}/${mes}/${ano} às ${hora.substring(0, 5)}`;
 }
 
+/** Agenda da barbearia: ADMIN vê todos os agendamentos; BARBEIRO vê só os dele (regra do back-end). */
 function AgendamentosPage() {
   const { perfil } = useAuth();
   const { mostrarToast } = useToast();
   const isAdmin = perfil === 'ADMIN';
 
-  const [agendamentos, setAgendamentos] = useState<AgendamentoApiResponse[]>([]);
+  const [agendamentos, setAgendamentos] = useState<AgendamentoResponse[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [erroCarregamento, setErroCarregamento] = useState(false);
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatus>('TODOS');
   const [filtroData, setFiltroData] = useState('');
 
-  const [nomeBarbeiro, setNomeBarbeiro] = useState<Record<number, string>>({});
-  const [nomeServico, setNomeServico] = useState<Record<number, string>>({});
-  const [nomeUnidade, setNomeUnidade] = useState<Record<number, string>>({});
-  const [nomeCliente, setNomeCliente] = useState<Record<number, string>>({});
-
   useEffect(() => {
-    Promise.allSettled([
-      listarAgendamentos(),
-      listarBarbeiros(),
-      listarServicos(),
-      listarUnidades(),
-    ]).then(async ([agResult, barbResult, servResult, unidResult]) => {
-      if (barbResult.status === 'fulfilled') {
-        const mapa: Record<number, string> = {};
-        barbResult.value.forEach(b => { mapa[b.id] = b.nome; });
-        setNomeBarbeiro(mapa);
-      }
-      if (servResult.status === 'fulfilled') {
-        const mapa: Record<number, string> = {};
-        servResult.value.forEach(s => { mapa[s.id] = s.descricao; });
-        setNomeServico(mapa);
-      }
-      if (unidResult.status === 'fulfilled') {
-        const mapa: Record<number, string> = {};
-        unidResult.value.forEach(u => { mapa[u.id] = u.nome; });
-        setNomeUnidade(mapa);
-      }
-      if (agResult.status === 'fulfilled') {
-        const lista = agResult.value;
-        setAgendamentos(lista);
-
-        // Busca nomes dos clientes (IDs únicos)
-        const idsUnicos = [...new Set(lista.map(a => a.clienteId))];
-        const pares = await Promise.all(
-          idsUnicos.map(async id => [id, await buscarNomeCliente(id)] as [number, string])
-        );
-        const mapa: Record<number, string> = {};
-        pares.forEach(([id, nome]) => { mapa[id] = nome; });
-        setNomeCliente(mapa);
-      }
-    }).finally(() => setCarregando(false));
+    listarAgenda()
+      .then(setAgendamentos)
+      .catch(() => setErroCarregamento(true))
+      .finally(() => setCarregando(false));
   }, []);
 
-  async function cancelar(id: number): Promise<void> {
+  async function alterarStatus(id: number, acao: 'cancelar' | 'concluir'): Promise<void> {
     try {
-      await cancelarAgendamentoApi(id);
-      setAgendamentos(prev =>
-        prev.map(a => a.id === id ? { ...a, status: 'CANCELADO' } : a)
+      const atualizado = acao === 'cancelar' ? await cancelarAgendamento(id) : await concluirAgendamento(id);
+      setAgendamentos(prev => prev.map(a => a.id === id ? atualizado : a));
+      mostrarToast(
+        acao === 'cancelar' ? 'Agendamento cancelado.' : 'Atendimento marcado como concluído.',
+        acao === 'cancelar' ? 'removido' : 'sucesso'
       );
-      mostrarToast('Agendamento cancelado.', 'removido');
-    } catch {
-      mostrarToast('Erro ao cancelar agendamento.', 'erro');
+    } catch (erro) {
+      mostrarToast(mensagemDeErro(erro, 'Não foi possível atualizar o agendamento.'), 'erro');
     }
   }
 
@@ -101,7 +60,7 @@ function AgendamentosPage() {
 
   const contadores = {
     total: agendamentos.length,
-    confirmados: agendamentos.filter(a => a.status === 'CONFIRMADO' || a.status === 'PENDENTE').length,
+    confirmados: agendamentos.filter(a => a.status === 'CONFIRMADO').length,
     cancelados: agendamentos.filter(a => a.status === 'CANCELADO').length,
   };
 
@@ -150,9 +109,8 @@ function AgendamentosPage() {
           >
             <option value="TODOS">Todos</option>
             <option value="CONFIRMADO">Confirmado</option>
-            <option value="PENDENTE">Pendente</option>
-            <option value="CANCELADO">Cancelado</option>
             <option value="CONCLUIDO">Concluído</option>
+            <option value="CANCELADO">Cancelado</option>
           </select>
         </div>
         <div className="agendamentos-filtros__grupo">
@@ -172,53 +130,57 @@ function AgendamentosPage() {
       </div>
 
       {/* Lista */}
-      {agendamentosFiltrados.length === 0 ? (
+      {erroCarregamento ? (
+        <div className="pagina-vazia">
+          <i className="fa-solid fa-plug-circle-xmark"></i>
+          <p>Não foi possível carregar a agenda. Tente novamente em instantes.</p>
+        </div>
+      ) : agendamentosFiltrados.length === 0 ? (
         <div className="pagina-vazia">
           <i className="fa-solid fa-calendar-xmark"></i>
           <p>Nenhum agendamento encontrado.</p>
         </div>
       ) : (
         <div className="agendamentos-lista">
-          {[...agendamentosFiltrados]
-            .sort((a, b) => b.dataHora.localeCompare(a.dataHora))
-            .map(a => (
-              <div
-                key={a.id}
-                className={`agendamento-item agendamento-item--${a.status.toLowerCase()}`}
-              >
-                <div className="agendamento-item__header">
-                  <span className="agendamento-item__id">#{a.id}</span>
-                  <span className={`agendamento-item__status agendamento-item__status--${a.status.toLowerCase()}`}>
-                    {a.status === 'CONFIRMADO' && <><i className="fa-solid fa-circle-check"></i> Confirmado</>}
-                    {a.status === 'PENDENTE'   && <><i className="fa-solid fa-clock"></i> Pendente</>}
-                    {a.status === 'CANCELADO'  && <><i className="fa-solid fa-circle-xmark"></i> Cancelado</>}
-                    {a.status === 'CONCLUIDO'  && <><i className="fa-solid fa-flag-checkered"></i> Concluído</>}
-                  </span>
-                </div>
+          {agendamentosFiltrados.map(a => (
+            <div
+              key={a.id}
+              className={`agendamento-item agendamento-item--${a.status.toLowerCase()}`}
+            >
+              <div className="agendamento-item__header">
+                <span className="agendamento-item__id">#{a.id}</span>
+                <span className={`agendamento-item__status agendamento-item__status--${a.status.toLowerCase()}`}>
+                  {a.status === 'CONFIRMADO' && <><i className="fa-solid fa-circle-check"></i> Confirmado</>}
+                  {a.status === 'CANCELADO'  && <><i className="fa-solid fa-circle-xmark"></i> Cancelado</>}
+                  {a.status === 'CONCLUIDO'  && <><i className="fa-solid fa-flag-checkered"></i> Concluído</>}
+                </span>
+              </div>
 
-                <div className="agendamento-item__corpo">
-                  <p><i className="fa-solid fa-user"></i> {nomeCliente[a.clienteId] || `Cliente #${a.clienteId}`}</p>
-                  <p><i className="fa-solid fa-user-tag"></i> {nomeBarbeiro[a.barbeiroId] || `Barbeiro #${a.barbeiroId}`}</p>
-                  <p><i className="fa-solid fa-scissors"></i> {nomeServico[a.servicoId] || `Serviço #${a.servicoId}`}</p>
-                  <p><i className="fa-solid fa-calendar-days"></i> {formatarDataHora(a.dataHora)}</p>
-                  {a.unidadeId && (
-                    <p><i className="fa-solid fa-location-dot"></i> {nomeUnidade[a.unidadeId] || `Unidade #${a.unidadeId}`}</p>
-                  )}
-                  {a.observacoes && (
-                    <p><i className="fa-solid fa-comment"></i> {a.observacoes}</p>
-                  )}
-                </div>
-
-                {isAdmin && (a.status === 'CONFIRMADO' || a.status === 'PENDENTE') && (
-                  <button
-                    className="agendamento-item__cancelar"
-                    onClick={() => cancelar(a.id)}
-                  >
-                    Cancelar agendamento
-                  </button>
+              <div className="agendamento-item__corpo">
+                <p><i className="fa-solid fa-user"></i> {a.cliente.nome}</p>
+                <p><i className="fa-solid fa-user-tag"></i> {a.barbeiro.nome}</p>
+                <p><i className="fa-solid fa-scissors"></i> {a.servico.descricao}</p>
+                <p><i className="fa-solid fa-calendar-days"></i> {formatarDataHora(a.dataHora)}</p>
+                {a.unidade && (
+                  <p><i className="fa-solid fa-location-dot"></i> {a.unidade.nome}</p>
+                )}
+                {a.observacoes && (
+                  <p><i className="fa-solid fa-comment"></i> {a.observacoes}</p>
                 )}
               </div>
-            ))}
+
+              {a.status === 'CONFIRMADO' && (
+                <div className="agendamento-item__acoes">
+                  <button className="agendamento-item__concluir" onClick={() => alterarStatus(a.id, 'concluir')}>
+                    <i className="fa-solid fa-check"></i> Concluir
+                  </button>
+                  <button className="agendamento-item__cancelar" onClick={() => alterarStatus(a.id, 'cancelar')}>
+                    Cancelar agendamento
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </main>

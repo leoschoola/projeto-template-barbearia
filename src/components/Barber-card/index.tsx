@@ -4,8 +4,6 @@ interface BarberCardProps {
   img: string;
   nome: string;
   especialidade: string;
-  nota: string;
-  avaliacao: string;
   experiencia: string;
   agendar: string;
   curtidas: number;
@@ -18,7 +16,7 @@ interface BarberCardProps {
 }
 
 const BarberCard = ({
-  img, nome, especialidade, nota, avaliacao, experiencia, agendar,
+  img, nome, especialidade, experiencia, agendar,
   curtidas, jaCurtiu, isAdmin, aoAgendar, aoDeletar, aoEditar, aoCurtir,
 }: BarberCardProps) => {
   const imgSrc = img.startsWith('data:') || img.startsWith('http')
@@ -48,13 +46,15 @@ const BarberCard = ({
 
         <div className="barbeiro__detalhes">
           <div className="barbeiro__rating">
-            <i className="fa-solid fa-star"></i>
-            <span className="barbeiro__nota">{nota}</span>
-            <span className="barbeiro__avaliacoes">{avaliacao}</span>
+            <i className="fa-solid fa-heart"></i>
+            <span className="barbeiro__nota">{curtidas}</span>
+            <span className="barbeiro__avaliacoes">curtida{curtidas === 1 ? '' : 's'}</span>
           </div>
-          <div className="barbeiro__experiencia">
-            <i className="fa-solid fa-graduation-cap"></i> <span>{experiencia}</span>
-          </div>
+          {experiencia && (
+            <div className="barbeiro__experiencia">
+              <i className="fa-solid fa-graduation-cap"></i> <span>{experiencia}</span>
+            </div>
+          )}
         </div>
 
         <div className="barbeiro__acoes">
@@ -65,8 +65,8 @@ const BarberCard = ({
             <button
               className={`barbeiro__curtir ${jaCurtiu ? 'barbeiro__curtir--ativo' : ''}`}
               onClick={aoCurtir}
-              disabled={jaCurtiu}
-              title={jaCurtiu ? 'Você já curtiu este barbeiro' : 'Curtir'}
+              title={jaCurtiu ? 'Remover curtida' : 'Curtir'}
+              aria-pressed={jaCurtiu}
             >
               <i className="fa-solid fa-heart"></i>
               <span>{curtidas}</span>

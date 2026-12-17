@@ -6,22 +6,14 @@ import PlansCard from '../components/Plans-card';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { mensagemDeErro } from '../api/config';
 import {
+  PlanoResponse,
   listarPlanos,
   criarPlano,
   atualizarPlano,
-  deletarPlano as deletarPlanoApi,
+  deletarPlano,
 } from '../api/plano';
-
-interface Plano {
-  id: number;
-  apiId?: number;
-  icon: string;
-  plano: string;
-  subtitulo: string;
-  valor: string;
-  beneficios: string[];
-}
 
 interface NovoPlanoForm {
   icon: string;
@@ -31,7 +23,6 @@ interface NovoPlanoForm {
   beneficiosTexto: string;
 }
 
-
 const iconesDisponiveis = [
   { valor: 'fa-bolt',    label: 'Raio'      },
   { valor: 'fa-star',   label: 'Estrela'   },
@@ -39,8 +30,6 @@ const iconesDisponiveis = [
   { valor: 'fa-gem',    label: 'Diamante'  },
   { valor: 'fa-trophy', label: 'Troféu'    },
 ];
-
-const iconesPorOrdem = iconesDisponiveis.map(i => i.valor);
 
 const formVazio: NovoPlanoForm = {
   icon: 'fa-bolt',
@@ -60,8 +49,10 @@ function formatarPreco(preco: number): string {
 }
 
 function PlanosPage() {
-  const [planos, setPlanos] = useState<Plano[]>([]);
+  const [planos, setPlanos] = useState<PlanoResponse[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [erroCarregamento, setErroCarregamento] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [modalAberto, setModalAberto] = useState<boolean>(false);
   const [editandoId, setEditandoId] = useState<number | null>(null);
   const [form, setForm] = useState<NovoPlanoForm>(formVazio);
@@ -70,22 +61,10 @@ function PlanosPage() {
   const navigate = useNavigate();
   const isAdmin = perfil === 'ADMIN';
 
-  // Carrega planos da API
   useEffect(() => {
     listarPlanos()
-      .then(dados => {
-        const mapeados: Plano[] = dados.map((p, index) => ({
-          id: p.id,
-          apiId: p.id,
-          icon: iconesPorOrdem[index % iconesPorOrdem.length],
-          plano: p.nome,
-          subtitulo: p.descricao || '',
-          valor: formatarPreco(p.preco),
-          beneficios: p.beneficios || [],
-        }));
-        setPlanos(mapeados);
-      })
-      .catch(() => {})
+      .then(setPlanos)
+      .catch(() => setErroCarregamento(true))
       .finally(() => setCarregando(false));
   }, []);
 
@@ -96,12 +75,12 @@ function PlanosPage() {
     setForm(prev => ({ ...prev, [name]: value }));
   }
 
-  function abrirEdicao(p: Plano): void {
+  function abrirEdicao(p: PlanoResponse): void {
     setForm({
-      icon: p.icon,
-      plano: p.plano,
-      subtitulo: p.subtitulo,
-      valor: p.valor,
+      icon: p.icone || 'fa-bolt',
+      plano: p.nome,
+      subtitulo: p.subtitulo ?? '',
+      valor: p.preco.toFixed(2).replace('.', ','),
       beneficiosTexto: p.beneficios.join('\n'),
     });
     setEditandoId(p.id);
@@ -116,73 +95,43 @@ function PlanosPage() {
 
   async function handleSalvar(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    const beneficios = form.beneficiosTexto
-      .split('\n')
-      .map(b => b.trim())
-      .filter(b => b.length > 0);
+    const dados = {
+      nome: form.plano,
+      subtitulo: form.subtitulo,
+      preco: parsearPreco(form.valor),
+      icone: form.icon,
+      beneficios: form.beneficiosTexto
+        .split('\n')
+        .map(b => b.trim())
+        .filter(b => b.length > 0),
+    };
 
-    if (editandoId !== null) {
-      const plano = planos.find(p => p.id === editandoId);
-      setPlanos(prev => prev.map(p => p.id === editandoId ? {
-        ...p, icon: form.icon, plano: form.plano, subtitulo: form.subtitulo, valor: form.valor, beneficios,
-      } : p));
-
-      if (plano?.apiId) {
-        try {
-          await atualizarPlano(plano.apiId, {
-            nome: form.plano,
-            descricao: form.subtitulo,
-            preco: parsearPreco(form.valor),
-            beneficios,
-          });
-        } catch {
-          // Atualização local já feita
-        }
+    setSalvando(true);
+    try {
+      if (editandoId !== null) {
+        const atualizado = await atualizarPlano(editandoId, dados);
+        setPlanos(prev => prev.map(p => p.id === editandoId ? atualizado : p));
+        mostrarToast(`Plano "${atualizado.nome}" atualizado com sucesso!`);
+      } else {
+        const novo = await criarPlano(dados);
+        setPlanos(prev => [...prev, novo]);
+        mostrarToast(`Plano "${novo.nome}" adicionado com sucesso!`);
       }
-      mostrarToast(`Plano "${form.plano}" atualizado com sucesso!`);
-    } else {
-      const novoId = Date.now();
-      const novo: Plano = {
-        id: novoId,
-        icon: form.icon,
-        plano: form.plano,
-        subtitulo: form.subtitulo,
-        valor: form.valor,
-        beneficios,
-      };
-      setPlanos(prev => [...prev, novo]);
-
-      try {
-        const resp = await criarPlano({
-          nome: form.plano,
-          descricao: form.subtitulo,
-          preco: parsearPreco(form.valor),
-          beneficios,
-          validade: 30,
-        });
-        setPlanos(prev =>
-          prev.map(p => p.id === novoId ? { ...p, apiId: resp.id } : p)
-        );
-      } catch {
-        // Mantém local
-      }
-      mostrarToast(`Plano "${form.plano}" adicionado com sucesso!`);
+      fecharModal();
+    } catch (erro) {
+      mostrarToast(mensagemDeErro(erro, 'Não foi possível salvar o plano.'), 'erro');
+    } finally {
+      setSalvando(false);
     }
-
-    fecharModal();
   }
 
-  async function deletarPlano(id: number, nome: string): Promise<void> {
-    const plano = planos.find(p => p.id === id);
-    setPlanos(prev => prev.filter(p => p.id !== id));
-    mostrarToast(`Plano "${nome}" removido.`, 'removido');
-
-    if (plano?.apiId) {
-      try {
-        await deletarPlanoApi(plano.apiId);
-      } catch {
-        // Remoção local já feita
-      }
+  async function removerPlano(p: PlanoResponse): Promise<void> {
+    try {
+      await deletarPlano(p.id);
+      setPlanos(prev => prev.filter(item => item.id !== p.id));
+      mostrarToast(`Plano "${p.nome}" removido.`, 'removido');
+    } catch (erro) {
+      mostrarToast(mensagemDeErro(erro, 'Não foi possível remover o plano.'), 'erro');
     }
   }
 
@@ -213,19 +162,26 @@ function PlanosPage() {
           </div>
         )}
 
+        {erroCarregamento && (
+          <div className="pagina-vazia">
+            <i className="fa-solid fa-plug-circle-xmark"></i>
+            <p>Não foi possível carregar os planos. Tente novamente em instantes.</p>
+          </div>
+        )}
+
         <section className="planos__cards-container">
           {planos.map(p => (
             <PlansCard
               key={p.id}
-              icon={p.icon}
-              plano={p.plano}
-              subtitulo={p.subtitulo}
-              valor={p.valor}
+              icon={p.icone || 'fa-bolt'}
+              plano={p.nome}
+              subtitulo={p.subtitulo ?? ''}
+              valor={formatarPreco(p.preco)}
               beneficios={p.beneficios}
               isAdmin={isAdmin}
               aoAssinar={() => navigate('/agendar')}
               aoEditar={() => abrirEdicao(p)}
-              aoDeletar={() => deletarPlano(p.id, p.plano)}
+              aoDeletar={() => removerPlano(p)}
             />
           ))}
         </section>
@@ -239,7 +195,7 @@ function PlanosPage() {
           <form className="modal__form" onSubmit={handleSalvar}>
             <div className="modal__campo">
               <label htmlFor="plano">Nome do plano</label>
-              <input id="plano" type="text" name="plano" value={form.plano} onChange={handleChange} placeholder="Ex: Platina" required />
+              <input id="plano" type="text" name="plano" value={form.plano} onChange={handleChange} placeholder="Ex: Platina" maxLength={100} required />
             </div>
             <div className="modal__campo">
               <label htmlFor="icon">Ícone</label>
@@ -251,11 +207,11 @@ function PlanosPage() {
             </div>
             <div className="modal__campo">
               <label htmlFor="subtitulo">Subtítulo</label>
-              <input id="subtitulo" type="text" name="subtitulo" value={form.subtitulo} onChange={handleChange} placeholder="Ex: Para clientes frequentes" required />
+              <input id="subtitulo" type="text" name="subtitulo" value={form.subtitulo} onChange={handleChange} placeholder="Ex: Para clientes frequentes" maxLength={150} required />
             </div>
             <div className="modal__campo">
-              <label htmlFor="valor">Valor</label>
-              <input id="valor" type="text" name="valor" value={form.valor} onChange={handleChange} placeholder="Ex: R$ 149/mês" required />
+              <label htmlFor="valor">Valor mensal (R$)</label>
+              <input id="valor" type="text" inputMode="decimal" name="valor" value={form.valor} onChange={handleChange} placeholder="Ex: 149,90" required />
             </div>
             <div className="modal__campo">
               <label htmlFor="beneficiosTexto">Benefícios (um por linha)</label>
@@ -269,8 +225,8 @@ function PlanosPage() {
               />
               <span className="modal__dica">Digite cada benefício em uma linha separada</span>
             </div>
-            <button type="submit" className="modal__botao-salvar">
-              {editandoId !== null ? 'Salvar alterações' : 'Adicionar'}
+            <button type="submit" className="modal__botao-salvar" disabled={salvando}>
+              {salvando ? 'Salvando...' : editandoId !== null ? 'Salvar alterações' : 'Adicionar'}
             </button>
           </form>
         </Modal>

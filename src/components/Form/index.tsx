@@ -1,9 +1,7 @@
-import { useState } from 'react';
-import { mascaraTelefone, validarTelefone, validarEmail } from '../../utils/validacoes';
 import './Form.css';
 
 export interface Servico {
-  id?: number;
+  id: number;
   nome: string;
   preco: number;
   duracao?: number;
@@ -19,10 +17,8 @@ export interface UnidadeOpcao {
   nome: string;
 }
 
+/** O cliente é a pessoa logada: não há campos de nome/telefone/e-mail. */
 export interface AgendamentoData {
-  nome: string;
-  telefone: string;
-  email: string;
   unidade: string;
   servico: string;
   barbeiro: string;
@@ -35,11 +31,14 @@ interface FormProps {
   formData: AgendamentoData;
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  onLimpar?: () => void;
+  nomeCliente?: string | null;
   servicos?: Servico[];
   barbeiros?: BarbeiroOpcao[];
   unidades?: UnidadeOpcao[];
   horariosOcupados?: string[];
   carregando?: boolean;
+  enviando?: boolean;
 }
 
 const HORARIOS = [
@@ -47,106 +46,42 @@ const HORARIOS = [
   '14:00', '15:00', '16:00', '17:00', '18:00', '19:00',
 ];
 
+/** Data de hoje no fuso local, no formato do input date (YYYY-MM-DD). */
+export function hojeIso(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function horarioJaPassou(data: string, horario: string): boolean {
+  if (data !== hojeIso()) return false;
+  const [h, m] = horario.split(':').map(Number);
+  const agora = new Date();
+  return h < agora.getHours() || (h === agora.getHours() && m <= agora.getMinutes());
+}
+
 const Form = ({
   formData,
   onChange,
   onSubmit,
+  onLimpar,
+  nomeCliente,
   servicos = [],
   barbeiros = [],
   unidades = [],
   horariosOcupados = [],
   carregando = false,
+  enviando = false,
 }: FormProps) => {
-  const [erros, setErros] = useState<Record<string, string>>({});
-
-  function handleTelefoneChange(e: React.ChangeEvent<HTMLInputElement>): void {
-    const masked = mascaraTelefone(e.target.value);
-    if (erros.telefone) setErros(prev => ({ ...prev, telefone: '' }));
-    onChange({ target: { name: 'telefone', value: masked } } as React.ChangeEvent<HTMLInputElement>);
-  }
-
-  function handleCampoChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>): void {
-    const { name } = e.target;
-    if (erros[name]) setErros(prev => ({ ...prev, [name]: '' }));
-    onChange(e);
-  }
-
-  function handleSubmitInterno(e: React.FormEvent<HTMLFormElement>): void {
-    e.preventDefault();
-    const novosErros: Record<string, string> = {};
-
-    if (!validarTelefone(formData.telefone)) {
-      novosErros.telefone = 'Informe o celular no formato (XX) XXXXX-XXXX.';
-    }
-    if (!validarEmail(formData.email)) {
-      novosErros.email = 'Informe um e-mail válido.';
-    }
-
-    if (Object.keys(novosErros).length > 0) {
-      setErros(novosErros);
-      return;
-    }
-
-    setErros({});
-    onSubmit(e);
-  }
-
   return (
     <section className="agendamento-secao">
-      <form className="agendamento-formulario" onSubmit={handleSubmitInterno}>
+      <form className="agendamento-formulario" onSubmit={onSubmit}>
 
-        {/* Nome */}
-        <div className="input-grupo">
-          <label htmlFor="nome" className="input-rotulo">Nome Completo</label>
-          <div className="input-container">
-            <i className="fa-solid fa-user"></i>
-            <input
-              type="text"
-              id="nome"
-              name="nome"
-              value={formData.nome}
-              onChange={handleCampoChange}
-              placeholder="Seu nome"
-              required
-            />
-          </div>
-        </div>
-
-        {/* Telefone */}
-        <div className="input-grupo">
-          <label htmlFor="telefone" className="input-rotulo">Telefone</label>
-          <div className={`input-container${erros.telefone ? ' input--invalido' : ''}`}>
-            <i className="fa-solid fa-phone"></i>
-            <input
-              type="tel"
-              id="telefone"
-              name="telefone"
-              value={formData.telefone}
-              onChange={handleTelefoneChange}
-              placeholder="(11) 99999-9999"
-              required
-            />
-          </div>
-          {erros.telefone && <span className="erro-campo">{erros.telefone}</span>}
-        </div>
-
-        {/* Email */}
-        <div className="input-grupo">
-          <label htmlFor="email" className="input-rotulo">E-mail</label>
-          <div className={`input-container${erros.email ? ' input--invalido' : ''}`}>
-            <i className="fa-solid fa-envelope"></i>
-            <input
-              type="email"
-              id="email"
-              name="email"
-              value={formData.email}
-              onChange={handleCampoChange}
-              placeholder="seu@email.com"
-              required
-            />
-          </div>
-          {erros.email && <span className="erro-campo">{erros.email}</span>}
-        </div>
+        {nomeCliente && (
+          <p className="agendamento-cliente">
+            <i className="fa-solid fa-user"></i> Agendando como <strong>{nomeCliente}</strong>
+          </p>
+        )}
 
         {/* Unidade */}
         <div className="select-grupo">
@@ -157,7 +92,7 @@ const Form = ({
               id="unidade"
               name="unidade"
               value={formData.unidade}
-              onChange={handleCampoChange}
+              onChange={onChange}
               required
               disabled={carregando}
             >
@@ -183,7 +118,7 @@ const Form = ({
               id="servico"
               name="servico"
               value={formData.servico}
-              onChange={handleCampoChange}
+              onChange={onChange}
               required
               disabled={carregando}
             >
@@ -194,8 +129,8 @@ const Form = ({
                 <option disabled>Nenhum serviço cadastrado</option>
               )}
               {servicos.map(s => (
-                <option key={s.id ?? s.nome} value={String(s.id ?? s.nome)}>
-                  {s.nome}{s.preco ? ` — R$ ${s.preco.toFixed(2).replace('.', ',')}` : ''}
+                <option key={s.id} value={String(s.id)}>
+                  {s.nome} — R$ {s.preco.toFixed(2).replace('.', ',')}{s.duracao ? ` (${s.duracao} min)` : ''}
                 </option>
               ))}
             </select>
@@ -211,7 +146,8 @@ const Form = ({
               id="barbeiro"
               name="barbeiro"
               value={formData.barbeiro}
-              onChange={handleCampoChange}
+              onChange={onChange}
+              required
               disabled={carregando}
             >
               <option value="">
@@ -236,8 +172,9 @@ const Form = ({
               type="date"
               id="data"
               name="data"
+              min={hojeIso()}
               value={formData.data}
-              onChange={handleCampoChange}
+              onChange={onChange}
               required
             />
           </div>
@@ -252,15 +189,18 @@ const Form = ({
               id="horario"
               name="horario"
               value={formData.horario}
-              onChange={handleCampoChange}
+              onChange={onChange}
               required
             >
-              <option value="">Selecione o horário</option>
+              <option value="">
+                {formData.barbeiro && formData.data ? 'Selecione o horário' : 'Escolha barbeiro e data primeiro'}
+              </option>
               {HORARIOS.map(h => {
                 const ocupado = horariosOcupados.includes(h);
+                const passou = horarioJaPassou(formData.data, h);
                 return (
-                  <option key={h} value={h} disabled={ocupado}>
-                    {h}{ocupado ? ' — indisponível' : ''}
+                  <option key={h} value={h} disabled={ocupado || passou}>
+                    {h}{ocupado ? ' — indisponível' : passou ? ' — encerrado' : ''}
                   </option>
                 );
               })}
@@ -277,17 +217,18 @@ const Form = ({
               id="observacoes"
               name="observacoes"
               value={formData.observacoes}
-              onChange={handleCampoChange}
+              onChange={onChange}
+              maxLength={500}
               placeholder="Alguma preferência ou observação"
             />
           </div>
         </div>
 
-        <button type="submit" className="botao-confirmar">
-          Confirmar Agendamento
+        <button type="submit" className="botao-confirmar" disabled={enviando}>
+          {enviando ? 'Confirmando...' : 'Confirmar Agendamento'}
         </button>
 
-        <button type="reset" className="botao-limpar">
+        <button type="button" className="botao-limpar" onClick={onLimpar}>
           Limpar Formulário
         </button>
 

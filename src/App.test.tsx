@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+test('renderiza o cabeçalho da barbearia e o link de login', () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(screen.getAllByText(/Barbearia Fah Cortes/i).length).toBeGreaterThan(0);
+  expect(screen.getByText(/Fazer Login/i)).toBeInTheDocument();
 });

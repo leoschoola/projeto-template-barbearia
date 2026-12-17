@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { validarEmail } from '../utils/validacoes';
+import { ErroApi, USAR_MOCK } from '../api/config';
+import { CONTA_DEMO } from '../api/mock/dados';
 import './LoginPage.css';
 
 const MAX_TENTATIVAS = 5;
@@ -73,7 +75,12 @@ function LoginPage() {
     try {
       await login(form.email, form.senha);
       navigate(from, { replace: true });
-    } catch {
+    } catch (e) {
+      // Servidor fora do ar não conta como tentativa de senha errada.
+      if (!(e instanceof ErroApi) || e.status !== 401) {
+        setErro('Não foi possível conectar ao servidor. Tente novamente em instantes.');
+        return;
+      }
       const novasTentativas = tentativas + 1;
       setTentativas(novasTentativas);
 
@@ -100,6 +107,20 @@ function LoginPage() {
         </div>
 
         <p className="login-subtitulo">Entre na sua conta</p>
+
+        {USAR_MOCK && (
+          <div className="login-demo">
+            <strong>Versão de demonstração</strong><br />
+            Conta de cliente: {CONTA_DEMO.email} / {CONTA_DEMO.senha}<br />
+            <button
+              type="button"
+              className="login-demo__botao"
+              onClick={() => setForm({ email: CONTA_DEMO.email, senha: CONTA_DEMO.senha })}
+            >
+              Preencher conta demo
+            </button>
+          </div>
+        )}
 
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="login-campo">
