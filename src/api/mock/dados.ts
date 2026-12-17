@@ -7,7 +7,9 @@ export interface UsuarioMock {
   id: number;
   nome: string;
   email: string;
-  senha: string; // só existe no navegador de quem testa a demo
+  // Hash SHA-256 da senha (nunca o texto puro), mesmo sendo só o navegador de quem testa:
+  // a pessoa pode ter digitado uma senha que usa em outros sites.
+  senhaHash: string;
   telefone?: string;
   role: 'USER' | 'BARBEIRO' | 'ADMIN';
 }
@@ -89,7 +91,8 @@ export function criarBancoInicial(): BancoMock {
   return {
     proximoId: 100,
     usuarios: [
-      { id: 1, nome: 'Cliente Demo', email: CONTA_DEMO.email, senha: CONTA_DEMO.senha, telefone: '(11) 98888-7777', role: 'USER' },
+      // senhaHash = sha256('fahcortes-demo:senha123')
+      { id: 1, nome: 'Cliente Demo', email: CONTA_DEMO.email, senhaHash: 'fd5e4ca7a7593a80de083190a8c4b7bd96c97af3fae44b043603934944a9400e', telefone: '(11) 98888-7777', role: 'USER' },
     ],
     barbeiros: [
       { id: 1, nome: 'Gabriel Santos', especialidade: 'Platinado e coloração', experiencia: '4 anos de experiência', ativo: true, curtidasBase: 18, curtidoPor: [] },

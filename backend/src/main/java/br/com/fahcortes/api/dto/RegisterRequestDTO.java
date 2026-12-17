@@ -23,6 +23,7 @@ public record RegisterRequestDTO(
         // BCrypt considera no máximo 72 bytes da senha.
         @NotBlank(message = "a senha é obrigatória")
         @Size(min = 8, max = 72, message = "a senha deve ter entre 8 e 72 caracteres")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).*$", message = "a senha deve conter pelo menos uma letra e um número")
         String senha,
 
         // Opcional, no formato (11) 91234-5678.

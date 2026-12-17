@@ -5,6 +5,7 @@ import br.com.fahcortes.api.dto.LoginResponseDTO;
 import br.com.fahcortes.api.dto.RegisterRequestDTO;
 import br.com.fahcortes.api.dto.UsuarioResponseDTO;
 import br.com.fahcortes.api.exception.CredenciaisInvalidasException;
+import br.com.fahcortes.api.exception.MuitasTentativasException;
 import br.com.fahcortes.api.exception.UsuarioJaExisteException;
 import br.com.fahcortes.api.mapper.UsuarioMapper;
 import br.com.fahcortes.api.model.Role;
@@ -25,12 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
+
+    private static final String IP = "203.0.113.10";
 
     @Mock
     private UserRepository userRepository;
@@ -42,6 +46,9 @@ class AuthServiceTest {
     private JwtService jwtService;
 
     // Mapper real: não tem dependências e assim o teste confere a resposta de verdade.
+    @Mock
+    private LoginTentativasService loginTentativasService;
+
     @Spy
     private UsuarioMapper usuarioMapper = new UsuarioMapper();
 
@@ -96,10 +103,11 @@ class AuthServiceTest {
         when(jwtService.gerarToken(usuario, true)).thenReturn("jwt-token");
 
         // Act
-        LoginResponseDTO resposta = authService.login(new LoginRequestDTO(" Rafa@Email.com ", "senha123", true));
+        LoginResponseDTO resposta = authService.login(new LoginRequestDTO(" Rafa@Email.com ", "senha123", true), IP);
 
         // Assert
         assertEquals("jwt-token", resposta.token());
+        verify(loginTentativasService).registrarSucesso(IP + "|rafa@email.com");
         assertEquals(Role.BARBEIRO, resposta.role());
         assertEquals("Rafael", resposta.usuario().nome());
     }
@@ -113,7 +121,7 @@ class AuthServiceTest {
         when(jwtService.gerarToken(usuario, false)).thenReturn("jwt-curto");
 
         // Act
-        LoginResponseDTO resposta = authService.login(new LoginRequestDTO("rafa@email.com", "senha123", null));
+        LoginResponseDTO resposta = authService.login(new LoginRequestDTO("rafa@email.com", "senha123", null), IP);
 
         // Assert
         assertEquals("jwt-curto", resposta.token());
@@ -127,7 +135,8 @@ class AuthServiceTest {
 
         // Act + Assert
         assertThrows(CredenciaisInvalidasException.class,
-                () -> authService.login(new LoginRequestDTO("rafa@email.com", "errada", false)));
+                () -> authService.login(new LoginRequestDTO("rafa@email.com", "errada", false), IP));
+        verify(loginTentativasService).registrarFalha(IP + "|rafa@email.com");
         verify(jwtService, never()).gerarToken(any(), anyBoolean());
     }
 
@@ -138,7 +147,21 @@ class AuthServiceTest {
 
         // Act + Assert
         assertThrows(CredenciaisInvalidasException.class,
-                () -> authService.login(new LoginRequestDTO("nao@existe.com", "senha123", false)));
+                () -> authService.login(new LoginRequestDTO("nao@existe.com", "senha123", false), IP));
+        verify(passwordEncoder, never()).matches(any(), any());
+        // Email inexistente também conta tentativa: o limite não revela quais emails existem
+        verify(loginTentativasService).registrarFalha(IP + "|nao@existe.com");
+    }
+
+    @Test
+    void login_quandoBloqueadoPorTentativas_naoConsultaSenha() {
+        // Arrange
+        doThrow(new MuitasTentativasException(600)).when(loginTentativasService).verificar(IP + "|rafa@email.com");
+
+        // Act + Assert
+        assertThrows(MuitasTentativasException.class,
+                () -> authService.login(new LoginRequestDTO("rafa@email.com", "senha123", false), IP));
+        verify(userRepository, never()).findByEmailIgnoreCase(any());
         verify(passwordEncoder, never()).matches(any(), any());
     }
 

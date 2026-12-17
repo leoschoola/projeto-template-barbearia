@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { mensagemDeErro } from '../api/config';
+import { mensagemDeErro, USAR_MOCK } from '../api/config';
 import { registrar } from '../api/auth';
 import { validarEmail, validarSenha } from '../utils/validacoes';
 import './LoginPage.css';
@@ -74,6 +74,13 @@ function CadastroPage() {
         </div>
 
         <p className="login-subtitulo">Crie sua conta</p>
+
+        {USAR_MOCK && (
+          <div className="login-demo">
+            <strong>Versão de demonstração:</strong> a conta fica salva só neste navegador.
+            Não use uma senha que você usa em outros sites.
+          </div>
+        )}
 
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="login-campo">

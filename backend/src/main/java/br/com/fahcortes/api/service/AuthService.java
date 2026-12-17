@@ -5,6 +5,7 @@ import br.com.fahcortes.api.dto.LoginResponseDTO;
 import br.com.fahcortes.api.dto.RegisterRequestDTO;
 import br.com.fahcortes.api.dto.UsuarioResponseDTO;
 import br.com.fahcortes.api.exception.CredenciaisInvalidasException;
+import br.com.fahcortes.api.exception.MuitasTentativasException;
 import br.com.fahcortes.api.exception.UsuarioJaExisteException;
 import br.com.fahcortes.api.mapper.UsuarioMapper;
 import br.com.fahcortes.api.model.Role;
@@ -35,6 +36,9 @@ public class AuthService {
     @Autowired
     private UsuarioMapper usuarioMapper;
 
+    @Autowired
+    private LoginTentativasService loginTentativasService;
+
     public UsuarioResponseDTO registrar(RegisterRequestDTO dto) {
         String email = normalizarEmail(dto.email());
         if (userRepository.existsByEmailIgnoreCase(email)) {
@@ -51,14 +55,23 @@ public class AuthService {
         return usuarioMapper.toResponseDTO(usuario);
     }
 
-    public LoginResponseDTO login(LoginRequestDTO dto) {
-        User usuario = userRepository.findByEmailIgnoreCase(normalizarEmail(dto.email()))
-                .orElseThrow(CredenciaisInvalidasException::new);
+    /**
+     * @param ip endereço de quem está tentando entrar, usado no limite de tentativas
+     * @throws MuitasTentativasException se o limite de senhas erradas foi atingido
+     */
+    public LoginResponseDTO login(LoginRequestDTO dto, String ip) {
+        String email = normalizarEmail(dto.email());
+        String chaveTentativas = ip + "|" + email;
+        loginTentativasService.verificar(chaveTentativas);
 
-        if (!passwordEncoder.matches(dto.senha(), usuario.getSenha())) {
+        User usuario = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        // Email inexistente e senha errada contam igual: o limite não revela quais emails existem.
+        if (usuario == null || !passwordEncoder.matches(dto.senha(), usuario.getSenha())) {
+            loginTentativasService.registrarFalha(chaveTentativas);
             throw new CredenciaisInvalidasException();
         }
 
+        loginTentativasService.registrarSucesso(chaveTentativas);
         String token = jwtService.gerarToken(usuario, Boolean.TRUE.equals(dto.lembrarMe()));
         return new LoginResponseDTO(token, usuarioMapper.toResponseDTO(usuario), usuario.getRole());
     }

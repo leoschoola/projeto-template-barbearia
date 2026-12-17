@@ -1,6 +1,7 @@
 package br.com.fahcortes.api.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record BarbeiroRequestDTO(
@@ -17,6 +18,7 @@ public record BarbeiroRequestDTO(
 
         // URL ou data URL (base64) de até ~1,5 MB.
         @Size(max = 2_000_000, message = "a foto excede o tamanho máximo permitido")
+        @Pattern(regexp = ImagemValida.REGEX, message = ImagemValida.MENSAGEM)
         String fotoUrl
 ) {
 }

@@ -3,6 +3,7 @@ package br.com.fahcortes.api.dto;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
@@ -22,6 +23,7 @@ public record ProdutoRequestDTO(
         BigDecimal preco,
 
         @Size(max = 2_000_000, message = "a imagem excede o tamanho máximo permitido")
+        @Pattern(regexp = ImagemValida.REGEX, message = ImagemValida.MENSAGEM)
         String imagemUrl,
 
         @PositiveOrZero(message = "o estoque não pode ser negativo")

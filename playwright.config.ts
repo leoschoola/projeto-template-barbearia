@@ -17,6 +17,13 @@ const COM_API = process.env.E2E_API === '1';
 const PORTA_DEMO = 3100;
 const PORTA_API = 3200;
 
+/**
+ * E2E_DEMO_URL aponta o projeto demo para um site já no ar (ex.: build de produção servido com os
+ * cabeçalhos do vercel.json, ou a própria URL da Vercel) em vez de subir o servidor de desenvolvimento.
+ * Serve para testar o que só existe em produção: CSP, SRI e cabeçalhos de segurança.
+ */
+const DEMO_URL = process.env.E2E_DEMO_URL ?? `http://localhost:${PORTA_DEMO}`;
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -37,7 +44,13 @@ export default defineConfig({
     {
       name: 'demo',
       testMatch: ['comum/**/*.spec.ts', 'demo/**/*.spec.ts'],
-      use: { baseURL: `http://localhost:${PORTA_DEMO}` },
+      use: { baseURL: DEMO_URL },
+    },
+    {
+      // Mesmos fluxos num celular (Pixel 5): pega bugs de layout e de toque que o desktop não mostra.
+      name: 'demo-mobile',
+      testMatch: ['comum/**/*.spec.ts', 'mobile/**/*.spec.ts'],
+      use: { ...devices['Pixel 5'], locale: 'pt-BR', baseURL: DEMO_URL },
     },
     ...(COM_API
       ? [{
@@ -48,13 +61,13 @@ export default defineConfig({
       : []),
   ],
   webServer: [
-    {
+    ...(process.env.E2E_DEMO_URL ? [] : [{
       command: 'npm start',
       url: `http://localhost:${PORTA_DEMO}`,
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,
       env: { PORT: String(PORTA_DEMO), BROWSER: 'none', REACT_APP_USE_MOCK: 'true' },
-    },
+    }]),
     ...(COM_API
       ? [{
           command: 'npm start',

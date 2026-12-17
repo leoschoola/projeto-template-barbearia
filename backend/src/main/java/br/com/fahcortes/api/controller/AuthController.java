@@ -7,6 +7,7 @@ import br.com.fahcortes.api.dto.UsuarioResponseDTO;
 import br.com.fahcortes.api.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -31,8 +32,10 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Autentica com email e senha e devolve um token JWT, os dados do usuário e o perfil")
-    public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO dto) {
-        return authService.login(dto);
+    @Operation(summary = "Autentica com email e senha e devolve um token JWT, os dados do usuário e o perfil. "
+            + "Após 5 senhas erradas seguidas, responde 429 por 15 minutos")
+    public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO dto, HttpServletRequest request) {
+        // Atrás de proxy (produção), server.forward-headers-strategy faz getRemoteAddr devolver o IP real.
+        return authService.login(dto, request.getRemoteAddr());
     }
 }

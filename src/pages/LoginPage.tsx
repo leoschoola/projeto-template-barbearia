@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { validarEmail } from '../utils/validacoes';
-import { ErroApi, USAR_MOCK } from '../api/config';
+import { ErroApi, USAR_MOCK, mensagemDeErro } from '../api/config';
 import { CONTA_DEMO } from '../api/mock/dados';
 import './LoginPage.css';
 
@@ -76,6 +76,11 @@ function LoginPage() {
       await login(form.email, form.senha);
       navigate(from, { replace: true });
     } catch (e) {
+      // Bloqueio do servidor por excesso de tentativas (429): mostra a mensagem com o tempo de espera.
+      if (e instanceof ErroApi && e.status === 429) {
+        setErro(mensagemDeErro(e));
+        return;
+      }
       // Servidor fora do ar não conta como tentativa de senha errada.
       if (!(e instanceof ErroApi) || e.status !== 401) {
         setErro('Não foi possível conectar ao servidor. Tente novamente em instantes.');

@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { mascaraPreco } from '../utils/validacoes';
 import { mensagemDeErro } from '../api/config';
+import { ACCEPT_IMAGEM, lerImagem } from '../utils/imagem';
 import {
   ProdutoResponse,
   listarProdutos,
@@ -69,11 +70,13 @@ function ProductsPage() {
   function handleImagemChange(e: React.ChangeEvent<HTMLInputElement>): void {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setForm(prev => ({ ...prev, imagemUrl: reader.result as string }));
-    };
-    reader.readAsDataURL(file);
+    // Valida tipo e tamanho antes de ler: SVG e arquivos grandes são recusados aqui e no back-end.
+    lerImagem(file)
+      .then(dataUrl => setForm(prev => ({ ...prev, imagemUrl: dataUrl })))
+      .catch((erro: Error) => {
+        e.target.value = '';
+        mostrarToast(erro.message, 'erro');
+      });
   }
 
   function abrirEdicao(p: ProdutoResponse): void {
@@ -223,7 +226,7 @@ function ProductsPage() {
             </div>
             <div className="modal__campo">
               <label htmlFor="imagem-produto">Foto do produto</label>
-              <input id="imagem-produto" type="file" accept="image/*" onChange={handleImagemChange} />
+              <input id="imagem-produto" type="file" accept={ACCEPT_IMAGEM} onChange={handleImagemChange} />
               {form.imagemUrl && (
                 <img src={form.imagemUrl} alt="Prévia" className="modal__imagem-previa" />
               )}

@@ -5,6 +5,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -58,6 +60,32 @@ public class GlobalExceptionHandler {
         // A mensagem é fixa e não inclui o email tentado.
         logarExcecaoDeNegocio(exception, request);
         return responder(HttpStatus.UNAUTHORIZED, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(RegraNegocioException.class)
+    public ResponseEntity<ErrorResponse> tratarRegraNegocio(RegraNegocioException exception,
+                                                            HttpServletRequest request) {
+        logarExcecaoDeNegocio(exception, request);
+        return responder(HttpStatus.BAD_REQUEST, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(MuitasTentativasException.class)
+    public ResponseEntity<ErrorResponse> tratarMuitasTentativas(MuitasTentativasException exception,
+                                                                HttpServletRequest request) {
+        logarExcecaoDeNegocio(exception, request);
+        ResponseEntity<ErrorResponse> resposta = responder(HttpStatus.TOO_MANY_REQUESTS, exception.getMessage(), request);
+        return ResponseEntity.status(resposta.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(exception.getSegundosRestantes()))
+                .body(resposta.getBody());
+    }
+
+    // Violação de restrição do banco (ex.: dois cadastros simultâneos com o mesmo email).
+    // Sem detalhes na resposta: a mensagem do banco pode expor nomes de tabelas e colunas.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> tratarViolacaoDeIntegridade(DataIntegrityViolationException exception,
+                                                                     HttpServletRequest request) {
+        log.warn("Violação de integridade em {} {}", request.getMethod(), request.getRequestURI());
+        return responder(HttpStatus.CONFLICT, "a operação conflita com dados já existentes", request);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)

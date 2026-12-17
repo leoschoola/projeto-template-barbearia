@@ -13,7 +13,7 @@ Monorepo full stack:
 ## Modo mock (demo pública)
 
 - `REACT_APP_USE_MOCK=true` (definido em `.env.production`) faz o `apiCall` em `src/api/config.ts` responder com `src/api/mock/servidor.ts` em vez de `fetch`.
-- O mock implementa as **mesmas rotas, status e mensagens** da API Spring. Os dados ficam no localStorage (`fahcortes_mock_db_v1`) e o seed está em `src/api/mock/dados.ts`.
+- O mock implementa as **mesmas rotas, status e mensagens** da API Spring. Os dados ficam no localStorage (`fahcortes_mock_db_v2`) e o seed está em `src/api/mock/dados.ts`.
 - **Toda mudança de contrato na API deve ser replicada no mock.**
 - A demo só tem conta de cliente (`cliente@fahcortes.com` / `senha123`). Não existe admin no mock.
 - Em dev (`.env`), o front aponta para `http://localhost:8080`.
@@ -57,13 +57,23 @@ Padrões das páginas:
 - Enums persistidos usam `@JdbcTypeCode(SqlTypes.VARCHAR)`, senão o H2 cria ENUM nativo e o `validate` falha.
 - `mvnw` precisa ter quebra de linha LF (garantido por `backend/.gitattributes`), senão o build Docker falha.
 
+## Segurança (não regredir)
+
+- Login: `LoginTentativasService` bloqueia por IP+email após 5 falhas (429 + Retry-After).
+- Agendamento: `BarbeiroRepository.buscarAtivoComTrava` (lock pessimista) e `AgendamentoService.HORARIOS_ATENDIMENTO`. Mudou os horários? Atualize também o `HORARIOS` do `components/Form` e o mock.
+- Imagens: `dto/ImagemValida` no back e `utils/imagem.ts` no front (sem SVG, até 1,5 MB).
+- Front em produção: CSP e cabeçalhos em `vercel.json`. `INLINE_RUNTIME_CHUNK=false` em `.env.production` é obrigatório para a CSP `script-src 'self'`. Novo domínio externo (CDN, API) precisa entrar na CSP.
+- Font Awesome tem SRI em `public/index.html`: trocar a versão exige trocar o hash `integrity`.
+- Mock guarda senha como hash SHA-256 (`hashSenha`); a chave do localStorage é versionada (`fahcortes_mock_db_v2`).
+- O mapa embutido (iframe do Google) só aparece a partir de 768px: o embed não tem `<meta viewport>` e fica minúsculo no celular.
+
 ## Comandos
 
 ```bash
 npm start                                   # front (dev, aponta para a API local)
 CI=true npm run build                       # build como na Vercel (warnings viram erro)
-npm test -- --watchAll=false               # 51 testes unitários (Jest)
-cd backend && ./mvnw test                   # 35 testes (unitários + integração)
+npm test -- --watchAll=false               # 65 testes unitários (Jest)
+cd backend && ./mvnw test                   # 49 testes (unitários + integração)
 cd backend && docker compose up --build     # API + Postgres (Swagger em /swagger-ui.html)
 npm run test:e2e                            # Playwright, projeto demo (sobe o front em :3100 com mock)
 E2E_API=1 E2E_ADMIN_EMAIL=.. E2E_ADMIN_PASSWORD=.. npm run test:e2e   # + projeto api (front :3200 + API :8080)
@@ -76,6 +86,9 @@ E2E_API=1 E2E_ADMIN_EMAIL=.. E2E_ADMIN_PASSWORD=.. npm run test:e2e   # + projet
 - O fixture automático `semErrosNaPagina` faz qualquer teste falhar se a página lançar erro JS ou se aparecer o overlay de erro do dev server. Isso inclui erro de tipo em arquivo `*.test.ts`, que o dev server também checa.
 - O cabeçalho usa menu recolhido em todas as larguras: use `abrirMenu(page)` antes de clicar nos links.
 - Para o projeto `api`, a API precisa liberar `http://localhost:3200` em `CORS_ORIGINS`.
+- Projeto `demo-mobile` (Pixel 5) roda `comum/` + `mobile/`. O menu do cabeçalho fecha ao navegar, com Esc e com clique fora.
+- `E2E_DEMO_URL` aponta os projetos demo para um site já no ar (ex.: `node scripts/servir-build.mjs 3300`, que serve `build/` com os cabeçalhos do `vercel.json`); `e2e/demo/seguranca.spec.ts` só roda assim.
+- CI: `.github/workflows/ci.yml` (back-end, unitários do front, build e E2E contra o build de produção).
 - Sem screenshots, vídeos ou trace (`playwright.config.ts`).
 
 Deploy do front: push na `master` → a Vercel publica automaticamente. `backend/` fica fora do deploy (`.vercelignore`).

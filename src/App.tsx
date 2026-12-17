@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import './App.css';
 import './utilities.css';
@@ -59,6 +59,32 @@ function AppContent() {
   const [menuAberto, setMenuAberto] = useState<boolean>(false);
   const { isLogado, logout, nome, perfil } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const cabecalhoRef = useRef<HTMLElement>(null);
+
+  // Fecha o menu ao trocar de página (clicar em qualquer link do menu, inclusive o da página atual).
+  useEffect(() => {
+    setMenuAberto(false);
+  }, [location.pathname, location.key]);
+
+  // Fecha o menu com Esc ou com clique/toque fora do cabeçalho.
+  useEffect(() => {
+    if (!menuAberto) return;
+    function aoTeclar(e: KeyboardEvent): void {
+      if (e.key === 'Escape') setMenuAberto(false);
+    }
+    function aoClicarFora(e: PointerEvent): void {
+      if (cabecalhoRef.current && !cabecalhoRef.current.contains(e.target as Node)) {
+        setMenuAberto(false);
+      }
+    }
+    document.addEventListener('keydown', aoTeclar);
+    document.addEventListener('pointerdown', aoClicarFora);
+    return () => {
+      document.removeEventListener('keydown', aoTeclar);
+      document.removeEventListener('pointerdown', aoClicarFora);
+    };
+  }, [menuAberto]);
 
   const linksMenu: LinkMenuItem[] = perfil === 'ADMIN' || perfil === 'BARBEIRO'
     ? [...linksBase.slice(0, 5), { texto: 'Agenda', link: '/agendamentos' }, linksBase[5]]
@@ -76,12 +102,12 @@ function AppContent() {
 
   return (
     <div className="App">
-      <header className="cabecalho">
+      <header className="cabecalho" ref={cabecalhoRef}>
         <Header img="icon-tesoura">Barbearia Fah Cortes</Header>
 
         <Menu aberto={menuAberto} toggle={toggleMenu} />
 
-        <ul className={`cabecalho__navegacao ${menuAberto ? 'ativo' : ''}`}>
+        <ul id="menu-principal" className={`cabecalho__navegacao ${menuAberto ? 'ativo' : ''}`}>
           {isLogado && (
             <li className="cabecalho__item cabecalho__saudacao">
               Olá, {nome || 'usuário'}

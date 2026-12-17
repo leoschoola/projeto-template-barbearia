@@ -24,7 +24,7 @@ O schema é versionado com Flyway (`db/migration`) e o Hibernate roda com `ddl-a
 | Método | Rota | Acesso |
 |---|---|---|
 | POST | `/auth/register` | Público (sempre cria `USER`) |
-| POST | `/auth/login` | Público. Devolve `{ token, usuario, role }` |
+| POST | `/auth/login` | Público. Devolve `{ token, usuario, role }`. 5 senhas erradas (mesmo IP + email) → `429` por 15 min |
 | GET | `/users/me` | Autenticado |
 | GET | `/barbeiros`, `/servicos`, `/planos`, `/produtos`, `/unidades` (e `/{id}`) | Público |
 | POST / PUT / DELETE | mesmas rotas | `ADMIN` |
@@ -37,12 +37,15 @@ O schema é versionado com Flyway (`db/migration`) e o Hibernate roda com `ddl-a
 | PATCH | `/agendamentos/{id}/concluir` | Barbeiro do agendamento ou `ADMIN` |
 
 Regras de negócio:
-- Horário já ocupado para o barbeiro → **409**.
+- Horário já ocupado para o barbeiro → **409**. A reserva trava o barbeiro (`SELECT ... FOR UPDATE`), então pedidos simultâneos não geram duplicidade.
+- Horário fora do atendimento (09:00–11:00 e 14:00–19:00, de hora em hora) → **400**.
 - Data no passado → **400**.
 - Barbeiro, serviço ou unidade inexistente → **404**.
 - Cancelar o agendamento de outra pessoa → **403**.
 - Remover um serviço ou unidade que tem agendamentos → **409**.
 - Barbeiros são removidos de forma lógica, para preservar o histórico de agendamentos.
+- Senha com 8 a 72 caracteres, contendo letra e número.
+- Imagens: só data URL base64 PNG/JPEG/WebP/GIF ou link `https` (SVG é recusado).
 
 ## Rodando
 
@@ -59,7 +62,10 @@ O profile `dev` carrega os dados de demonstração (`db/demo`): barbeiros, servi
 
 ## Produção
 
-Use `SPRING_PROFILES_ACTIVE=prod`. Nesse profile só o schema é aplicado: não há dados de exemplo nem contas com senha conhecida.
+Use `SPRING_PROFILES_ACTIVE=prod`. Nesse profile:
+- só o schema é aplicado: não há dados de exemplo nem contas com senha conhecida;
+- o Swagger fica desligado;
+- `X-Forwarded-For` é respeitado (para o limite de login funcionar atrás de proxy).
 
 | Variável | Descrição |
 |---|---|
@@ -74,6 +80,6 @@ Use `SPRING_PROFILES_ACTIVE=prod`. Nesse profile só o schema é aplicado: não 
 ./mvnw test
 ```
 
-São 23 testes:
-- **unitários** do `AgendamentoService` (Mockito): conflito de horário, posse e permissões;
-- **integração** com MockMvc: autenticação, 401/403 por perfil, CRUD de admin, fluxo completo de agendamento, curtidas e CORS.
+São 49 testes:
+- **unitários** (Mockito): `AgendamentoService` (conflito, horários, posse), `AuthService`, `JwtService` e `LoginTentativasService`;
+- **integração** com MockMvc: autenticação, 401/403/409/429, CRUD de admin, fluxo completo de agendamento, curtidas, CORS, validação de imagem e cabeçalhos de segurança.

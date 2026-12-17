@@ -28,8 +28,11 @@ services:
       POSTGRES_DB: fahcortes
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-    ports:
-      - "5432:5432"
+    # Sem "ports" de propósito: a API acessa o banco pela rede interna do Docker (host "postgres"),
+    # então o banco não fica exposto nem na máquina nem na rede local.
+    # Para abrir num cliente SQL (DBeaver, pgAdmin), descomente (5433 evita conflito com um Postgres local):
+    # ports:
+    #   - "127.0.0.1:5433:5432"
     volumes:
       - fahcortes-db:/var/lib/postgresql/data
     healthcheck:

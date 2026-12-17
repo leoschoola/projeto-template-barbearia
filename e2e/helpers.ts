@@ -123,6 +123,13 @@ export const test = base.extend<{ cliente: Conta; projeto: 'demo' | 'api'; semEr
   semErrosNaPagina: [async ({ page }, use) => {
     const erros: string[] = [];
     page.on('pageerror', erro => erros.push(erro.message));
+    // Bloqueios de segurança do navegador: CSP (vercel.json) e SRI (integrity no index.html).
+    page.on('console', mensagem => {
+      const texto = mensagem.text();
+      if (mensagem.type() === 'error' && /Content Security Policy|Refused to|integrity|valid digest/i.test(texto)) {
+        erros.push(texto);
+      }
+    });
     await use();
     expect(erros, 'erros JavaScript na página').toEqual([]);
     await expect(page.locator('#webpack-dev-server-client-overlay'), 'overlay de erro do dev server').toHaveCount(0);

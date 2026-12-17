@@ -10,7 +10,9 @@ const Menu = ({ aberto, toggle }: MenuProps) => {
     <button
       className={`menu-hamburguer ${aberto ? 'ativo' : ''}`}
       onClick={toggle}
-      aria-label="Abrir menu"
+      aria-label={aberto ? 'Fechar menu' : 'Abrir menu'}
+      aria-expanded={aberto}
+      aria-controls="menu-principal"
     >
       <span />
       <span />

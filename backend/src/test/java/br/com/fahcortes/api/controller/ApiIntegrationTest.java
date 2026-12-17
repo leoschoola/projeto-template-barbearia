@@ -1,6 +1,7 @@
 package br.com.fahcortes.api.controller;
 
 import br.com.fahcortes.api.dto.AgendamentoRequestDTO;
+import br.com.fahcortes.api.dto.BarbeiroRequestDTO;
 import br.com.fahcortes.api.dto.LoginRequestDTO;
 import br.com.fahcortes.api.dto.LoginResponseDTO;
 import br.com.fahcortes.api.dto.RegisterRequestDTO;
@@ -303,6 +304,99 @@ class ApiIntegrationTest {
                         .header(HttpHeaders.ORIGIN, "https://site-malicioso.com")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
                 .andExpect(status().isForbidden());
+    }
+
+    // ---------- Segurança ----------
+
+    @Test
+    void login_aposCincoSenhasErradas_retorna429ComRetryAfter() throws Exception {
+        String email = registrar();
+        String senhaErrada = objectMapper.writeValueAsString(new LoginRequestDTO(email, "errada123", false));
+
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content(senhaErrada))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        // Bloqueado mesmo com a senha certa: o atacante não descobre se acertou
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequestDTO(email, SENHA, false))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "900"))
+                .andExpect(jsonPath("$.mensagem").value("muitas tentativas de login. Tente novamente em 15 minuto(s)"));
+
+        // Outro IP continua podendo entrar
+        mockMvc.perform(post("/auth/login")
+                        .with(requisicao -> { requisicao.setRemoteAddr("198.51.100.7"); return requisicao; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequestDTO(email, SENHA, false))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void registrar_senhaSemNumero_retorna400() throws Exception {
+        RegisterRequestDTO dto = new RegisterRequestDTO("Fraca", "fraca@teste.com", "somenteletras", null);
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("senha: a senha deve conter pelo menos uma letra e um número"));
+    }
+
+    @Test
+    void criarBarbeiro_comImagemSvgOuLinkHttp_retorna400() throws Exception {
+        String token = loginComoAdmin();
+        String svg = "data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+";
+
+        for (String foto : new String[]{svg, "http://inseguro.com/foto.png", "javascript:alert(1)"}) {
+            mockMvc.perform(post("/barbeiros")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new BarbeiroRequestDTO("Teste", null, null, foto))))
+                    .andExpect(status().isBadRequest());
+        }
+
+        mockMvc.perform(post("/barbeiros")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new BarbeiroRequestDTO("Teste", null, null, "data:image/png;base64,iVBORw0KGgo="))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void criarAgendamento_foraDoHorarioDeAtendimento_retorna400() throws Exception {
+        String token = login(registrar());
+        Barbeiro barbeiro = barbeiroRepository.save(new Barbeiro("Rafael", "Degradê", "8 anos", null));
+        Servico servico = servicoRepository.save(new Servico("Corte", 40, new BigDecimal("45.00")));
+        AgendamentoRequestDTO dto = new AgendamentoRequestDTO(
+                barbeiro.getId(), servico.getId(), null, AMANHA_AS_10.withHour(3).withMinute(17), null);
+
+        mockMvc.perform(post("/agendamentos")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value(org.hamcrest.Matchers.startsWith("horário fora do atendimento")));
+    }
+
+    @Test
+    void respostas_trazemCabecalhosDeSeguranca() throws Exception {
+        mockMvc.perform(get("/barbeiros"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, org.hamcrest.Matchers.containsString("no-store")));
+    }
+
+    @Test
+    void erroInterno_naoExpoeDetalhes() throws Exception {
+        // Rota inexistente passa pelo handler padrão sem stack trace nem nome de classe
+        mockMvc.perform(get("/rota-que-nao-existe").header(HttpHeaders.AUTHORIZATION, "Bearer " + login(registrar())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.trace").doesNotExist())
+                .andExpect(jsonPath("$.exception").doesNotExist());
     }
 
     // ---------- Helpers ----------

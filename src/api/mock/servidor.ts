@@ -14,8 +14,19 @@ import {
   criarBancoInicial,
 } from './dados';
 
-const CHAVE_BANCO = 'fahcortes_mock_db_v1';
+// v2: senhas passaram a ser guardadas como hash. Trocar a chave descarta o formato antigo.
+const CHAVE_BANCO = 'fahcortes_mock_db_v2';
 const LATENCIA_MS = 150;
+
+/** Mesmos horários de atendimento do back-end (AgendamentoService.HORARIOS_ATENDIMENTO). */
+const HORARIOS_ATENDIMENTO = ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
+
+/** SHA-256 (Web Crypto) da senha com um prefixo fixo. Nunca guardamos a senha em texto puro. */
+async function hashSenha(senha: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`fahcortes-demo:${senha}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
 // ---------- Persistência ----------
 
@@ -157,7 +168,7 @@ export async function responderMock(endpoint: string, options: RequestInit): Pro
     const encontrado = banco.usuarios.find(
       u => u.email.toLowerCase() === String(corpo.email ?? '').trim().toLowerCase()
     );
-    if (!encontrado || encontrado.senha !== corpo.senha) {
+    if (!encontrado || encontrado.senhaHash !== await hashSenha(String(corpo.senha ?? ''))) {
       return erro(401, 'email ou senha inválidos', caminho);
     }
     return json(200, { token: gerarToken(encontrado), usuario: usuarioResponse(encontrado), role: encontrado.role });
@@ -165,14 +176,18 @@ export async function responderMock(endpoint: string, options: RequestInit): Pro
 
   if (caminho === '/auth/register' && metodo === 'POST') {
     const email = String(corpo.email ?? '').trim().toLowerCase();
-    if (!corpo.nome || !email || String(corpo.senha ?? '').length < 8) {
+    const senha = String(corpo.senha ?? '');
+    if (!corpo.nome || !email || senha.length < 8) {
       return erro(400, 'nome, email e senha (mínimo de 8 caracteres) são obrigatórios', caminho);
+    }
+    if (!/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
+      return erro(400, 'senha: a senha deve conter pelo menos uma letra e um número', caminho);
     }
     if (banco.usuarios.some(u => u.email.toLowerCase() === email)) {
       return erro(409, 'email já está em uso', caminho);
     }
     // Igual ao back-end: o cadastro público sempre cria USER.
-    const novo: UsuarioMock = { id: banco.proximoId++, nome: String(corpo.nome).trim(), email, senha: corpo.senha, telefone: corpo.telefone, role: 'USER' };
+    const novo: UsuarioMock = { id: banco.proximoId++, nome: String(corpo.nome).trim(), email, senhaHash: await hashSenha(senha), telefone: corpo.telefone, role: 'USER' };
     banco.usuarios.push(novo);
     salvarBanco(banco);
     return json(201, usuarioResponse(novo));
@@ -252,6 +267,9 @@ export async function responderMock(endpoint: string, options: RequestInit): Pro
       const dataHora = String(corpo.dataHora ?? '').substring(0, 16) + ':00';
       if (!corpo.dataHora || new Date(dataHora) <= new Date()) {
         return erro(400, 'dataHora: a data e o horário devem estar no futuro', caminho);
+      }
+      if (!HORARIOS_ATENDIMENTO.includes(dataHora.substring(11, 16))) {
+        return erro(400, `horário fora do atendimento. Horários disponíveis: [${HORARIOS_ATENDIMENTO.join(', ')}]`, caminho);
       }
       const ocupado = banco.agendamentos.some(
         a => a.barbeiroId === barbeiro.id && a.dataHora === dataHora && a.status !== 'CANCELADO'

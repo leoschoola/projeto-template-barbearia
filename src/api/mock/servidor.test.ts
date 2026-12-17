@@ -31,6 +31,11 @@ class RespostaMinima {
 if (typeof globalThis.Response === 'undefined') {
   Object.assign(globalThis, { Response: RespostaMinima });
 }
+// Web Crypto (hash das senhas do mock), também isolado pelo Jest 27.
+if (typeof globalThis.crypto?.subtle === 'undefined') {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  Object.assign(globalThis, { crypto: require('crypto').webcrypto });
+}
 
 // localStorage em memória (o mock persiste o "banco" nele).
 let memoria: Record<string, string> = {};
@@ -204,11 +209,37 @@ describe('agendamentos', () => {
   });
 });
 
+describe('segurança do modo demonstração', () => {
+  test('senha é guardada como hash, nunca em texto puro', async () => {
+    await chamar('/auth/register', 'POST', { nome: 'Caio', email: 'caio@x.com', senha: 'MinhaSenhaReal1' });
+    const salvo = Object.values(memoria).join('');
+    expect(salvo).not.toContain('MinhaSenhaReal1');
+    expect(salvo).toMatch(/"senhaHash":"[0-9a-f]{64}"/);
+    // ...e o login com ela continua funcionando
+    expect((await chamar('/auth/login', 'POST', { email: 'caio@x.com', senha: 'MinhaSenhaReal1' })).status).toBe(200);
+  });
+
+  test('cadastro exige letra e número na senha, igual ao back-end', async () => {
+    const r = await chamar('/auth/register', 'POST', { nome: 'Dani', email: 'dani@x.com', senha: 'somenteletras' });
+    expect(r.status).toBe(400);
+    expect(r.corpo.mensagem).toBe('senha: a senha deve conter pelo menos uma letra e um número');
+  });
+
+  test('agendamento fora do horário de atendimento responde 400, igual ao back-end', async () => {
+    const token = await loginDemo();
+    const r = await chamar('/agendamentos', 'POST', {
+      barbeiroId: 2, servicoId: 3, dataHora: `${dataFutura()}T12:00:00`,
+    }, token);
+    expect(r.status).toBe(400);
+    expect(r.corpo.mensagem).toMatch(/^horário fora do atendimento/);
+  });
+});
+
 describe('persistência', () => {
   test('os dados ficam salvos no localStorage entre chamadas', async () => {
     const token = await loginDemo();
     await chamar('/barbeiros/1/curtir', 'POST', undefined, token);
-    expect(Object.keys(memoria)).toContain('fahcortes_mock_db_v1');
+    expect(Object.keys(memoria)).toContain('fahcortes_mock_db_v2');
     expect((await chamar('/barbeiros/1', 'GET', undefined, token)).corpo.curtidoPorMim).toBe(true);
   });
 });

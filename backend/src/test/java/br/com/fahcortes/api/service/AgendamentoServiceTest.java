@@ -5,6 +5,7 @@ import br.com.fahcortes.api.dto.AgendamentoResponseDTO;
 import br.com.fahcortes.api.exception.AcessoNegadoException;
 import br.com.fahcortes.api.exception.ConflitoException;
 import br.com.fahcortes.api.exception.RecursoNaoEncontradoException;
+import br.com.fahcortes.api.exception.RegraNegocioException;
 import br.com.fahcortes.api.mapper.AgendamentoMapper;
 import br.com.fahcortes.api.model.Agendamento;
 import br.com.fahcortes.api.model.Barbeiro;
@@ -68,7 +69,7 @@ class AgendamentoServiceTest {
         AgendamentoRequestDTO dto = new AgendamentoRequestDTO(10L, 20L, null, AMANHA_AS_10, null);
 
         when(usuarioAutenticadoService.obterUsuarioAutenticado()).thenReturn(cliente);
-        when(barbeiroRepository.findByIdAndAtivoTrue(10L)).thenReturn(Optional.of(barbeiro));
+        when(barbeiroRepository.buscarAtivoComTrava(10L)).thenReturn(Optional.of(barbeiro));
         when(servicoRepository.findById(20L)).thenReturn(Optional.of(criarServico(20L)));
         when(agendamentoRepository.existsByBarbeiroIdAndDataHoraAndStatusNot(10L, AMANHA_AS_10, StatusAgendamento.CANCELADO))
                 .thenReturn(true);
@@ -83,7 +84,7 @@ class AgendamentoServiceTest {
         // Arrange
         AgendamentoRequestDTO dto = new AgendamentoRequestDTO(99L, 20L, null, AMANHA_AS_10, null);
         when(usuarioAutenticadoService.obterUsuarioAutenticado()).thenReturn(criarUsuario(1L, Role.USER));
-        when(barbeiroRepository.findByIdAndAtivoTrue(99L)).thenReturn(Optional.empty());
+        when(barbeiroRepository.buscarAtivoComTrava(99L)).thenReturn(Optional.empty());
 
         // Act + Assert
         assertThrows(RecursoNaoEncontradoException.class, () -> agendamentoService.criar(dto));
@@ -100,7 +101,7 @@ class AgendamentoServiceTest {
         AgendamentoResponseDTO esperado = criarResponse(StatusAgendamento.CONFIRMADO);
 
         when(usuarioAutenticadoService.obterUsuarioAutenticado()).thenReturn(cliente);
-        when(barbeiroRepository.findByIdAndAtivoTrue(10L)).thenReturn(Optional.of(barbeiro));
+        when(barbeiroRepository.buscarAtivoComTrava(10L)).thenReturn(Optional.of(barbeiro));
         when(servicoRepository.findById(20L)).thenReturn(Optional.of(criarServico(20L)));
         when(agendamentoRepository.save(any(Agendamento.class))).thenAnswer(inv -> inv.getArgument(0));
         when(agendamentoMapper.toResponseDTO(any(Agendamento.class))).thenReturn(esperado);
@@ -112,6 +113,21 @@ class AgendamentoServiceTest {
         assertEquals(esperado, resultado);
         verify(agendamentoRepository).existsByBarbeiroIdAndDataHoraAndStatusNot(10L, AMANHA_AS_10, StatusAgendamento.CANCELADO);
         verify(agendamentoRepository).save(any(Agendamento.class));
+    }
+
+    @Test
+    void criar_foraDoHorarioDeAtendimento_lancaRegraNegocioSemConsultarBanco() {
+        // Arrange: 12h é horário de almoço; 03:17 nem existe na grade
+        when(usuarioAutenticadoService.obterUsuarioAutenticado()).thenReturn(criarUsuario(1L, Role.USER));
+
+        for (LocalDateTime invalido : new LocalDateTime[]{AMANHA_AS_10.withHour(12), AMANHA_AS_10.withHour(3).withMinute(17)}) {
+            AgendamentoRequestDTO dto = new AgendamentoRequestDTO(10L, 20L, null, invalido, null);
+
+            // Act + Assert
+            assertThrows(RegraNegocioException.class, () -> agendamentoService.criar(dto));
+        }
+        verify(barbeiroRepository, never()).buscarAtivoComTrava(any());
+        verify(agendamentoRepository, never()).save(any());
     }
 
     @Test
